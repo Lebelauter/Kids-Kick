@@ -25,7 +25,8 @@ export class Shootout {
       Object.assign(p, { stam: 1, stun: 0, fall: 0, slide: -1, poke: -1, dive: 0, diveT: -1, diveY: 0, kick: null, dash: 0, charge: 0, air: null, trick: null, fooled: 0, call: 0, accX: 0, accZ: 0 }); p.v.set(0, 0, 0); p.head = Math.PI / 2;
       if (p === this.shooter) p.p.set(this.spot - 2.3, 0, -.75); else if (p === this.keeper) { p.p.set(PITCH.x - .35, 0, 0); p.head = -Math.PI / 2; } else { p.p.set(PITCH.x - 15.8, 0, (q - 2.5) * 1.15); q++; } p.prev.copy(p.p);
     }
-    this.kx = this.keeper.p.x; m.owner = m.target = null; if (this.sa) this.sa.ctl = this.shooter; if (this.sk) this.sk.ctl = this.keeper; b.p.set(this.spot, BALL_R, 0); b.prev.copy(b.p); b.v.set(0, 0, 0); b.curl = b.in = 0;
+    this.kx = this.keeper.p.x; m.owner = m.target = null; if (this.sa) this.sa.ctl = this.shooter; if (this.sk) this.sk.ctl = this.keeper; for (const s of m.seats) if (s !== this.sa && s !== this.sk && (s.ctl === this.shooter || s.ctl === this.keeper)) s.ctl = m.pl.find(p => p.team === s.team && !p.gk && p !== this.shooter)!; // wer gerade zuschaut, steuert ein anderes Kind
+    b.p.set(this.spot, BALL_R, 0); b.prev.copy(b.p); b.v.set(0, 0, 0); b.curl = b.in = 0;
     this.shooter.head = Math.atan2(b.p.x - this.shooter.p.x, b.p.z - this.shooter.p.z);
   }
   /** Schuss auslösen (Mensch beim Loslassen, KI nach Bedenkzeit); im Duell zählt die Stick-Richtung in diesem Moment */

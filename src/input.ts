@@ -32,9 +32,9 @@ class Daumen {
   private place() { const s = this.stick, w = s.offsetWidth / 2; s.style.left = this.ox - w + 'px'; s.style.top = this.oy - w + 'px'; s.style.bottom = 'auto'; }
 }
 export class Input {
-  pulte: [Pult, Pult]; onStart = () => {}; onKamera = () => {}; onWechsel = (_k: number) => {};
+  pulte: [Pult, Pult]; onStart = () => {}; /** offene Karte: dort gehören Leertaste und Pfeile dem Browser */ imMenue = () => false; onKamera = () => {}; onWechsel = (_k: number) => {};
   /** Menü per Controller; wahr = verbraucht, dann zählt der Druck nicht im Spiel */
-  onNav = (_a: Nav) => false; onQuelle = (_pad: boolean) => {}; mitPad = false; letztes = 0; private rep = { d: '', t: 0 };
+  onNav = (_a: Nav) => false; onQuelle = (_pad: boolean) => {}; mitPad = false; letztes = 0; private rep = { d: '', t: 0 }; private sig: Record<number, string> = {};
   private keys = new Set<string>(); private pad: Record<string, boolean> = {}; private haupt: Daumen; private halb: Daumen[];
   /** gleich nach einem Tastendruck wahr: es gibt eine Tastatur */
   tastatur = false;
@@ -47,10 +47,10 @@ export class Input {
       el.addEventListener('pointerdown', e => { e.preventDefault(); first(); try { el.setPointerCapture(e.pointerId); } catch {} this.an(d, b, true); });
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => this.an(d, b, false));
     });
-    const taste = (e: KeyboardEvent, v: boolean) => { let ok = e.code.startsWith('Arrow'); for (const h of ['tast', 'kl', 'kr'] as const) { const b = TASTEN[h][e.code]; if (b && this.pulte.some(p => this.passt(p, h))) { this.an(h, b, v); ok = true; } } if (ok && v) e.preventDefault(); };
-    addEventListener('keydown', e => { if (e.repeat || (e.target as HTMLElement).matches?.('input')) return; first(); this.tastatur = true; this.quelle(false); this.keys.add(e.code); taste(e, true); });
+    const taste = (e: KeyboardEvent, v: boolean) => { let ok = e.code.startsWith('Arrow'); for (const h of ['tast', 'kl', 'kr'] as const) { const b = TASTEN[h][e.code]; if (b && this.pulte.some(p => this.passt(p, h))) { this.an(h, b, v); ok = true; } } if (ok && v && !this.imMenue()) e.preventDefault(); };
+    addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).matches?.('input')) return; first(); if (e.code === 'KeyP' || e.code === 'Escape') return this.onStart(); this.tastatur = true; this.quelle(false); this.keys.add(e.code); taste(e, true); });
     addEventListener('keyup', e => { this.keys.delete(e.code); taste(e, false); });
-    addEventListener('blur', () => { this.keys.clear(); for (const p of this.pulte) for (const b of ALL) p.set(b, false); });
+    addEventListener('blur', () => { this.keys.clear(); for (const p of this.pulte) p.leer(); }); // ohne Loslassen: sonst schießt ein Fensterwechsel den Ball weg
     addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.quelle(false); }, true);
     addEventListener('contextmenu', e => e.preventDefault());
   }
@@ -74,16 +74,16 @@ export class Input {
   get jx() { return this.haupt.x; } set jx(v) { this.haupt.x = v; } get jz() { return this.haupt.z; } set jz(v) { this.haupt.z = v; }
   poll(dt = 1 / 60) {
     const gs = this.gamepads, st = gs.map(stand), eins = (k: string, v: boolean) => { const neu = v && !this.pad[k]; this.pad[k] = v; return neu; };
-    st.forEach((s, i) => { if (s.b.some(v => v) || Math.hypot(s.x, s.z) > .5) { this.letztes = gs[i].index; this.quelle(true); } });
+    st.forEach((s, i) => { const n = gs[i].index, sig = s.b.map(Number).join('') + (Math.hypot(s.x, s.z) > .5 ? '1' : '0'), alt = this.sig[n] ?? ''; this.sig[n] = sig; if (sig !== alt && [...sig].some((c, k) => c === '1' && alt[k] !== '1')) { this.letztes = n; this.quelle(true); } }); // nur neue Drücke zählen: ein klemmender Knopf soll die Finger-Knöpfe nicht verstecken
     if (eins('start', st.some(s => s.b[9]))) this.onStart(); if (eins('kamera', st.some(s => s.b[8]))) this.onKamera();
-    const nav = (a: Nav) => { if (this.onNav(a)) this.sperre(); }, w = st.find(s => Math.hypot(s.x, s.z) > .55), d = !w ? '' : Math.abs(w.x) > Math.abs(w.z) ? w.x > 0 ? 'rechts' : 'links' : w.z > 0 ? 'runter' : 'hoch';
+    const nav = (a: Nav) => { if (this.onNav(a)) this.sperre(); else this.rep.t = .42; }, w = st.find(s => Math.hypot(s.x, s.z) > .55), d = !w ? '' : Math.abs(w.x) > Math.abs(w.z) ? w.x > 0 ? 'rechts' : 'links' : w.z > 0 ? 'runter' : 'hoch';
     if (d !== this.rep.d) { this.rep = { d, t: .42 }; if (d) nav(d as Nav); } else if (d && (this.rep.t -= dt) < 0) { this.rep.t = .13; nav(d as Nav); }
     for (const [a, k] of [['ok', 0], ['zurück', 1], ['davor', 4], ['vor', 5]] as [Nav, number][]) if (eins('n' + k, st.some(s => s.b[k]))) nav(a);
     this.pulte.forEach((p, i) => {
       const d = p.dev, all = d === 'alles'; let x = 0, z = 0; const lauf = (h: 'kl' | 'kr') => { const [r, l, u, o] = LAUF[h].map(c => +this.keys.has(c)); x += r - l; z += u - o; };
       if (all || d === 'tast' || d === 'kl') lauf('kl'); if (all || d === 'tast' || d === 'kr') lauf('kr');
       const f = all || d === 'touch' ? this.haupt : d === 'fl' ? this.halb[0] : d === 'fr' ? this.halb[1] : null; if (f) { x += f.x; z += f.z; }
-      const q = this.pads(p); if (q.length) {
+      const q = this.pads(p); { // auch ohne Controller: gezogenes Kabel lässt gehaltene Tasten los
         for (const s of q) { x += s.x; z += s.z; } for (const [b, k] of PADS) { const v = q.some(s => s.b[k]), n = i + b; if (v !== !!this.pad[n]) { this.pad[n] = v; p.set(b, v); } }
         const r = q.some(s => Math.hypot(s.rx, s.rz) > .7); if (eins(i + 'r', r)) { p.set('trick', true); p.set('trick', false); } if (eins(i + 'l', q.some(s => s.b[4]))) this.onWechsel(i); // rechter Stick = Trick, L1 = Kind wechseln
       }

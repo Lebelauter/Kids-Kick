@@ -89,7 +89,7 @@ function start() {
   const GRASS = cols.grass, DUST = ['#d9c7a6', '#b8a68c', '#efe0c0'];
   function setOrt(i: number) { if (i === ort) return; ort = i; setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = i ? DUST : GRASS; focus.set(0, 0, 0); }
   const OPT: Record<string, [string[], () => number, (v: number) => void]> = {
-    platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(+WET.on); m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
+    platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(+WET.on); menu = true; m.replays = false; m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
     wetter: [['Trocken', 'Regen'], () => +WET.on, v => { store('regen', v); setRegen(v); }],
     musik: [['An', 'Aus'], () => +!musicOn, v => { setMusic(!v); store('nomusic', v); }], pinsel: [['An', 'Aus'], () => +!brushOn, v => { brushOn = !v; store('nobrush', v); }],
     vib: [['An', 'Aus'], () => +!vibAn, v => { vibAn = !v; store('novib', v); if (vibAn) { buzz(40); for (const k of [0, 1]) input.rumpeln(k, .6, .6, 200); } }],
@@ -111,7 +111,7 @@ function start() {
   const NAMES = ['', '', '', '', ...FREUNDE.names], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
-  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; text('#new', resume && cup.on ? 'Turnier verlassen' : zwei ? resume ? 'Zum Menü' : 'Revanche!' : resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#lv').hidden = resume && cup.on || zwei === 1; $('#zwei').hidden = $('[data-o=platz]').hidden = $('[data-o=wetter]').hidden = resume; text('#cupb span', cup.running ? 'Weiter im ' + cup.team.runde : 'Turnier'); shelf(); $('#main').hidden = false; $('#cupc').hidden = $('#duo').hidden = true; $('#card').hidden = false; document.body.classList.add('menu'); };
+  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; $('#raus').hidden = !resume || cup.on || !!zwei; text('#new', resume && cup.on ? 'Turnier verlassen' : zwei ? resume ? 'Zum Menü' : 'Revanche!' : resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#lv').hidden = resume && cup.on || zwei === 1; $('#zwei').hidden = $('[data-o=platz]').hidden = $('[data-o=wetter]').hidden = resume; text('#cupb span', cup.running ? 'Weiter im ' + cup.team.runde : 'Turnier'); shelf(); $('#main').hidden = false; $('#cupc').hidden = $('#duo').hidden = true; $('#card').hidden = false; document.body.classList.add('menu'); };
   const hideCard = () => { $('#card').hidden = true; document.body.classList.remove('menu'); };
   const levelUi = () => document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.l! === level))); levelUi();
   document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
@@ -126,15 +126,16 @@ function start() {
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
   const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
-  function kickoff(lv: number, t: Team, elfer = false) { unlock(); menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); halbSeite.fill(-1); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
+  function kickoff(lv: number, t: Team, elfer = false) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); halbSeite.fill(-1); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
   function cupCard(title: string, sub: string, go: string) {
     text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}${t.ort ? ' · Hinterhof' : ''}${t.regen ? ' · Regen' : ''}</small>${t.name}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
     text('#cupgo', go); $('#cupneu').hidden = !cup.running; text('#cupm', `Im Moment winkt ${MEDAL[Math.min(2, cup.lost)].name}.`); $('#cupp').innerHTML = cupSvg(MEDAL[Math.min(2, cup.lost)].c, MEDAL[Math.min(2, cup.lost)].d); $('#main').hidden = true; $('#cupc').hidden = false; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu');
   }
   const cupIntro = () => cupCard('Bolzplatz-Cup', cup.running ? `Als Nächstes: ${cup.team.name}` : 'Drei Siege bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', 'Anstoß!');
-  function home() { void wach?.release().catch(() => {}); cup.on = false; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; card('Bolzplatz-Kick', START); }
+  function home() { void wach?.release().catch(() => {}); wach = null; cup.on = false; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; card('Bolzplatz-Kick', START); }
   const START = '4 gegen 4, zwei Minuten. Bei Gleichstand gibt es Elfmeterschießen.';
-  $('#new').onclick = () => { if ((cup.on || zwei) && paused) return home(); cup.on = false; kickoff(level, FREUNDE); };
+  let nurElf = false; $('#new').onclick = () => { if ((cup.on || zwei) && paused) return home(); cup.on = false; kickoff(level, FREUNDE, !!zwei && nurElf); };
+  $('#raus').onclick = () => { sfx.click(); home(); };
   $('#elfb').onclick = () => { cup.on = false; zwei = 0; kickoff(level, FREUNDE, true); };
   $('#teamb').onclick = () => { unlock(); sfx.click(); home(); umkleide(-1); };
   $('#cupb').onclick = () => { unlock(); sfx.click(); cupIntro(); }; $('#cupz').onclick = () => { sfx.click(); home(); }; $('#cupneu').onclick = () => { sfx.click(); cup.reset(); cupIntro(); };
@@ -156,7 +157,7 @@ function start() {
   }
   const hL = new V3(), hR = new V3();
   function ceremonyTick(dt: number) { // Mannschaft jubelt am Mittelkreis, das vorderste Kind hält den Pokal
-    const o = cere; cere += dt; if (Math.floor(o / 5) !== Math.floor(cere / 5)) sfx.goal(true);
+    cam.near = .3; const o = cere; cere += dt; if (Math.floor(o / 5) !== Math.floor(cere / 5)) sfx.goal(true);
     kids.forEach((k, i) => { const me = i < 4, x = [-.95, .95, 0, -1.75][i], z = [-.35, -.35, .25, -.75][i]; k.air = k.slide = k.dive = k.fall = k.hold = 0; k.cheer = lerp(k.cheer, me ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5)); if (me) k.root.position.set(x, 0, z); else k.root.position.set(-3.6 - (i - 4) * .85, 0, -3.2 - (i % 2) * .5); k.root.rotation.y = me ? Math.sin(cere * .3) * .3 : .5; k.update(dt, 0, 0, 0, 0); });
     const c = kids[2]; c.root.updateMatrixWorld(true); c.bones[6].getWorldPosition(hL); c.bones[8].getWorldPosition(hR); trophy.position.lerpVectors(hL, hR, .5); trophy.position.y += .19; trophy.rotation.y = cere * 1.1; trophy.scale.setScalar(1.15 * smoothstep(cere, 0, .4));
     if (frame % 2 === 0) for (let i = 0; i < 2; i++) { const q = parts[pi]; q.p.set((Math.random() - .5) * 6, 3 + Math.random() * 1.6, (Math.random() - .5) * 4); q.v.set((Math.random() - .5) * 1.4, .4, (Math.random() - .5) * 1.4); q.g = 2.6; q.l = 1.15; q.s = 1 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 14; pm.setColorAt(pi, tmpC.set(['#ffc931', '#2fd0b9', '#ec5a3a', '#fff8dc', '#f277a6'][Math.random() * 5 | 0])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true;
@@ -172,6 +173,7 @@ function start() {
   function events() {
     for (const e of m.ev.splice(0)) { if (!menu && m.mode !== 'banner') rep.event(m.clock, e); effect(e); }
   }
+  let schluss = 0, nachher: (() => void) | null = null; // kurz nach dem Abpfiff kommt die Karte
   function effect(e: Ev, again = false) {
     { const p = e.p ?? up, w = e.pow ?? 0, near = Math.abs(p.x - focus.x) < 14; if (again && ['goal', 'end', 'kick'].includes(e.t)) return;
       if (!again) { const t = e.t; if (t === 'kick') rumms(.35 + w * .4, .5, 130, e.mensch); else if (t === 'pass' && e.who) rumms(0, .3, 45, e.mensch); else if (t === 'tackle') rumms(.6, .4, 150); else if (t === 'save') rumms(.5, .5, 160); else if (t === 'post') rumms(.9, .6, 220); else if (t === 'goal') rumms(1, .8, 600); else if (t === 'elfer' && e.who) rumms(e.ok ? .9 : .3, .5, e.ok ? 400 : 180); }
@@ -190,7 +192,7 @@ function start() {
       else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0 || zwei === 1); buzz(m.scorer && zwei !== 1 ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'elfer' && e.pow) { sfx.whistle(2); toast('Elfmeterschießen!'); rep.clear(); }
       else if (e.t === 'elfer') { const o = e.who!.team ? 'o' : ''; if (e.ok) { sfx.goal(!e.who!.team || zwei === 1); toast('Tor!', o); buzz(e.who!.team ? 40 : [40, 40, 90]); } else if (!['Parade!', 'Alu!'].includes($('#toast').textContent!) || !$('#toast').className) { sfx.ooh(); toast('Daneben!', o); } }
-      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; if (cup.on) { setTimeout(() => { if (m.mode === 'end' && !menu && cup.on && cere < 0) cupEnd(a, b); }, 900); return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }, 900); }
+      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; schluss = .9; if (cup.on) { nachher = () => { if (cere < 0) cupEnd(a, b); }; return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; nachher = () => card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }
     }
   }
   // ---------- Camcorder
@@ -217,7 +219,7 @@ function start() {
   /** SHOOT laden und loslassen; darf = Schütze ist dran */
   function laden(now: number, k: number, darf: boolean, ms: number, los: (pow: number) => void, sonst: (b: Btn) => void) {
     const p = input.pulte[k], L = lad[k], live = !menu && !paused; for (const b of p.pressed.splice(0)) if (live) { if (b === 'shoot' && darf) { L.an = true; L.seit = now; } sonst(b); }
-    for (const b of p.released.splice(0)) if (b === 'shoot' && L.an) { L.an = false; if (live && darf) los(clamp((now - L.seit) / ms, .06, 1)); } if (!live || !darf) L.an = false; return L.an ? clamp((now - L.seit) / ms, 0, 1) : 0;
+    for (const b of p.released.splice(0)) if (b === 'shoot' && L.an) { L.an = false; if (live && darf) los(clamp((now - L.seit) / ms, .06, 1)); } if (!live || !darf || !p.held.shoot) L.an = false; return L.an ? clamp((now - L.seit) / ms, 0, 1) : 0;
   }
   const balken = (c: number) => { staerke = c; $('#bar').classList.toggle('on', c > .05); $('#fill').style.transform = `scaleX(${c})`; $('#fill').style.background = c > .82 ? '#e8503a' : '#ffc931'; };
   const schrift = (side: number) => { if (side === labSide) return; labSide = side; for (const [e, l] of spans) e.textContent = l[side]; $('#btn').classList.toggle('def', side === 1); };
@@ -251,10 +253,12 @@ function start() {
   $('#duz').onclick = () => { sfx.click(); $('#duo').hidden = true; home(); };
   document.querySelectorAll<HTMLElement>('[data-art]').forEach(e => e.onclick = () => { art = +e.dataset.art! as 1 | 2; store('duo', art); sfx.click(); duoUi(); });
   [0, 1].forEach(i => $(`#d${i}`).onclick = () => { sfx.click(); const W = wahl(); let k = W.indexOf(womit[i]); for (let n = 0; n < W.length; n++) { k = (k + 1) % W.length; if (W[k][0] !== 'g' || W[k] !== womit[1 - i]) break; } womit[i] = W[k]; selbst = true; duoUi(); });
+  const duoOffen = () => !$('#duo').hidden && !$('#card').hidden;
   const duoStart = (elfer: boolean) => { geraete(); zwei = art; cup.on = false; kickoff(level, FREUNDE, elfer); }; $('#dug').onclick = () => duoStart(false); $('#due').onclick = () => duoStart(true);
-  addEventListener('gamepadconnected', e => { if (!$('#duo').hidden) duoUi(); else if (paused && /ist weg/.test($('#sub').textContent!)) text('#sub', padName(e.gamepad) + ' ist wieder da.'); });
-  addEventListener('gamepaddisconnected', e => { if (!$('#duo').hidden) duoUi(); else if (!menu && (zwei ? input.pulte.some(p => p.dev === 'g' + e.gamepad.index) : input.mitPad && input.letztes === e.gamepad.index)) { if (!paused) pause(); text('#sub', padName(e.gamepad) + ' ist weg. Wieder verbinden, dann weiter.'); } });
-  addEventListener('keydown', () => { if (!$('#duo').hidden) duoUi(); }); input.onStart = () => { if (inReplay) skip(); else if (paused) { $('#go').click(); input.sperre(); } else pause(); };
+  addEventListener('gamepadconnected', e => { if (zwei && !menu || zwei && paused) { const da = input.gamepads.map(g => 'g' + g.index), neu = 'g' + e.gamepad.index; if (!input.pulte.some(p => p.dev === neu)) { const k = input.pulte.findIndex(p => p.dev[0] === 'g' && !da.includes(p.dev)); if (k >= 0) { const a = input.pulte.map(p => p.dev) as [Dev, Dev]; a[k] = womit[k] = neu as Dev; input.zuteilen(...a); } } } // andere Nummer nach dem Wiederverbinden
+    if (duoOffen()) duoUi(); else if (paused && /ist weg/.test($('#sub').textContent!)) text('#sub', padName(e.gamepad) + ' ist wieder da.'); });
+  addEventListener('gamepaddisconnected', e => { if (duoOffen()) duoUi(); else if (!menu && (zwei ? input.pulte.some(p => p.dev === 'g' + e.gamepad.index) : input.mitPad && input.letztes === e.gamepad.index)) { if (!paused) pause(); text('#sub', padName(e.gamepad) + ' ist weg. Wieder verbinden, dann weiter.'); } });
+  addEventListener('keydown', () => { if (duoOffen()) duoUi(); }); input.imMenue = () => menu || paused || document.body.classList.contains('sieg'); for (const t of ['pointerup', 'keydown']) addEventListener(t, unlock, true); input.onStart = () => { if (inReplay && !paused) skip(); else if (paused) { $('#go').click(); input.sperre(); } else pause(); };
   input.onKamera = () => { if (!menu && !paused && !inReplay) $('#cam').click(); };
   input.onWechsel = k => { const s = m.seats[k]; if (s && !menu && !paused && m.mode === 'play' && !m.att(s.team)) m.swap(true, s); };
 
@@ -263,18 +267,20 @@ function start() {
   const sichtbar = (e: Element | null): e is HTMLElement => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const start0 = (s: HTMLElement) => ['#ut [aria-pressed=true]', '#dug', '#cupgo', '#go', '#new', '#nochmal'].map(q => s.querySelector(q)).find(sichtbar);
   const zeige = (e?: HTMLElement | null) => { e?.focus({ preventScroll: true }); e?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
-  function navTick() { if (!input.mitPad) return; const s = seite(), a = document.activeElement; if (s && !(s.contains(a) && sichtbar(a))) zeige(start0(s)); else if (!s && a instanceof HTMLElement && a !== document.body) a.blur(); }
+  let navT = 9, navS = 'karte'; function navTick(dt = 0) { const s = seite(), wo = inReplay ? 'rep' : s ? 'karte' : ''; navT += dt; if (wo !== navS) { navS = wo; navT = 0; } if (!input.mitPad) return; const a = document.activeElement; if (s && !(s.contains(a) && sichtbar(a))) zeige(start0(s)); else if (!s && a instanceof HTMLElement && a !== document.body) a.blur(); }
   input.onNav = (a: Nav) => {
-    if (inReplay) { if (a === 'ok' || a === 'zurück') { skip(); return true; } return false; } const s = seite(); if (!s) return false; navTick(); const jetzt = document.activeElement as HTMLElement;
+    const drin = a === 'ok' || a === 'zurück'; if (inReplay && !paused) { if (drin && navT > .6) skip(); return drin; } const s = seite(); if (!s) return false; navTick(); if (drin && !paused && navT < .6) return true; // wer beim Abpfiff noch Tasten drückt, soll nichts auslösen
+    const jetzt = document.activeElement as HTMLElement;
     if (a === 'ok') { if (jetzt.matches('button,summary')) jetzt.click(); }
     else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#go'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
     else if (a === 'vor' || a === 'davor') { if (s.id === 'umk') { const t = [...document.querySelectorAll<HTMLElement>('#ut button')], i = (ed + 1 + (a === 'vor' ? 1 : 4)) % 5; t[i].click(); zeige(t[i]); } }
-    else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button,summary')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } }
+    else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button,summary')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } else if (z) (s.id === 'umk' ? $('#uf') : s).scrollBy({ top: z * 160, behavior: 'smooth' }); }
     return true;
   };
-  input.onQuelle = pad => { document.body.classList.toggle('pad', pad); if (!pad) (document.activeElement as HTMLElement | null)?.blur?.(); legTxt = ''; };
+  input.onQuelle = pad => { document.body.classList.toggle('pad', pad); if (!pad && !input.imMenue()) (document.activeElement as HTMLElement | null)?.blur?.(); legTxt = ''; };
   /** Tastenworte in Tipps durch die Namen auf dem Controller ersetzen */
   const taste = (t: string) => { const k = m.seats.map((_, i) => input.markeVon(i)); if (!k[0] || k.some(q => q !== k[0])) return t; const W: Record<string, Taste> = { SHOOT: 'shoot', POKE: 'shoot', PASS: 'pass', CHIP: 'chip', TRICK: 'trick', DASH: 'dash' }; return t.replace(/\b(SHOOT|POKE|PASS|CHIP|TRICK|DASH)\b/g, w => wort(k[0]!, W[w])).replace(/^(Pfeiltasten oder WASD|Daumen links aufs Bild)/, 'Linker Stick'); };
+  let maus = 0; addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !input.mitPad) return; document.body.classList.add('maus'); clearTimeout(maus); maus = window.setTimeout(() => document.body.classList.remove('maus'), 2000); });
   let legT = 0, legTxt = ''; function legende(dt: number) { // am Anfang jedes Spiels und in der Pause
     const im = !menu && !paused && m.mode === 'play' && !inReplay; if (im) legT += dt; const M = m.seats.map((_, i) => input.markeVon(i)), da = im && legT < 14 && M.some(k => k); $('#leg').classList.toggle('on', da);
     const pau = paused && M.some(k => k); $('#leg2').hidden = !pau; if (!da && !pau) return; const w = M.map((k, i) => { if (!k || !pau && i && M[0] === k && m.att(m.seats[0].team) === m.att(m.seats[1].team)) return ''; const nr = zwei ? `<b style="--f:${SITZ[i]}">${i + 1}</b>` : ''; return pau ? i && M[0] === k ? '' : `<div>${reihe(k, ANGRIFF)}</div><small>Ohne Ball</small><div>${reihe(k, ABWEHR.filter(q => q[0] !== 'chip'))}</div>` : `<div>${nr}${reihe(k, m.att(m.seats[i].team) ? ANGRIFF : ABWEHR.filter(q => q[0] !== 'chip'))}</div>`; }).join('') + (klingt() ? '' : '<small>Für Ton einmal klicken oder eine Taste auf der Tastatur drücken.</small>');
@@ -362,8 +368,8 @@ function start() {
   }
 
   // ---------- Größe & automatische Qualität
-  let q = 2; const Q = [{ dpr: 1, brush: 0, g: 5000 }, { dpr: 1.35, brush: 1, g: 9000 }, { dpr: 2, brush: 1, g: 15000 }];
-  const resize = () => { const box = inReplay ? $('#lcd') : null, w = box ? box.clientWidth : innerWidth, h = box ? box.clientHeight : innerHeight, d = Math.min(devicePixelRatio || 1, Q[q].dpr); R.setPixelRatio(d); R.setSize(w, h, false); rt.setSize(Math.round(w * d), Math.round(h * d)); rain.size(w * d * .45, h * d * .45); cam.aspect = w / h; U.vh.value = h * d; post.uniforms.asp.value = w / h; post.uniforms.px.value.set(1 / (w * d), 1 / (h * d)).multiplyScalar(d > 1.6 ? 1.15 : .8); world.grass.instanceCount = Q[q].g; };
+  let q = 2; const Q = [{ dpr: 1, brush: 0, g: 5000, px: 1.3e6 }, { dpr: 1.35, brush: 1, g: 9000, px: 2.4e6 }, { dpr: 2, brush: 1, g: 15000, px: 4.2e6 }]; // px = Obergrenze, damit 4K-Fernseher flüssig bleiben
+  const resize = () => { const box = inReplay ? $('#lcd') : null, w = box ? box.clientWidth : innerWidth, h = box ? box.clientHeight : innerHeight, d = Math.min(devicePixelRatio || 1, Q[q].dpr, Math.sqrt(Q[q].px / Math.max(1, w * h))); R.setPixelRatio(d); R.setSize(w, h, false); rt.setSize(Math.round(w * d), Math.round(h * d)); rain.size(w * d * .45, h * d * .45); cam.aspect = w / h; U.vh.value = h * d; post.uniforms.asp.value = w / h; post.uniforms.px.value.set(1 / (w * d), 1 / (h * d)).multiplyScalar(d > 1.6 ? 1.15 : .8); world.grass.instanceCount = Q[q].g; };
   addEventListener('resize', resize); resize();
   // Tipps im ersten Spiel: verschwinden, sobald man es gemacht hat
   const touch = matchMedia('(pointer:coarse)').matches, TIPS: [string, () => boolean, () => boolean][] = [
@@ -406,9 +412,9 @@ function start() {
   const ib = new V3(), ip = new V3(), ax = new V3(), dq = new THREE.Quaternion(), M = new THREE.Matrix4(), sc = new V3(), eq = new THREE.Quaternion(), ee = new THREE.Euler(); const STEP = 1 / 120; let acc = 0, last = performance.now(), frame = 0;
   function tick(now: number, forced = 0) {
     const raw = forced || Math.min(.1, (now - last) / 1000); last = now; const dt = Math.min(raw, .05); frame++;
-    input.poll(dt); navTick(); if (!paused) clock += dt * 1000; actions(clock);
+    navTick(dt); input.poll(dt); navTick(); if (!paused) clock += dt * 1000; actions(clock);
     const net = m.mode === 'net' && !menu, P = m.mode === 'pen' ? m.pen! : null, want = P ? P.phase === 'flug' ? P.guard ? .38 : P.duell ? .5 : .7 : P.phase === 'fertig' && P.t < .22 ? .5 : 1 : net ? (m.modeT < .16 ? .55 : m.modeT < 1 ? .2 : .45) : bullet > 0 ? .3 : 1; bullet -= dt; warp = lerp(warp, want, 1 - Math.exp(-dt * 14)); const gdt = paused ? 0 : dt * warp;
-    acc += gdt; if (inReplay || ed > -2) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused && ed === -2) m.flow(dt); events(); if (m.mode === 'replay' && !inReplay) startReplay();
+    acc += gdt; if (inReplay || ed > -2) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused && ed === -2) m.flow(dt); events(); if (nachher) { if (m.mode !== 'end' || menu) nachher = null; else if ((schluss -= dt) <= 0) { const f = nachher; nachher = null; f(); } } if (m.mode === 'replay' && !inReplay) startReplay();
     if (m.mode !== 'banner') { if ($('#goal').className) $('#goal').className = ''; }
     ib.lerpVectors(ball.prev, ball.p, a); if (ball.prev.distanceToSquared(ball.p) > 4) ib.copy(ball.p); U.time.value += gdt; U.rt.value += paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt; U.focus.value.set(focus.x, focus.z - 2.5);
     if (inReplay && !paused) replayTick(dt);
