@@ -4,6 +4,7 @@ import { paint, flatShadow, PITCH, U, COMMON } from './paint';
 const { goalW: W, goalH: H, goalD: D } = PITCH, NU = 26, NV = 16, NS = 7;
 const LEN = Math.hypot(H, D), NX = H / LEN, NY = D / LEN;
 
+export interface Net { d: Float32Array; p: THREE.Vector3; a: number }
 export class Goal {
   group = new THREE.Group(); d = new Float32Array(NU * NV); v = new Float32Array(NU * NV);
   private p = new Float32Array(NU * NV * 3); private pull = new THREE.Vector3(); private pullA = 0;
@@ -57,6 +58,8 @@ export class Goal {
     }
     for (let i = 0; i < d.length; i++) d[i] += v[i] * dt;
   }
+  save(): Net { return { d: this.d.slice(), p: this.pull.clone(), a: this.pullA }; }
+  load(n: Net | null) { if (n) { this.d.set(n.d); this.pull.copy(n.p); this.pullA = n.a; } else { this.d.fill(0); this.pullA = 0; } this.v.fill(0); }
   rebuild() {
     const { p, d, side } = this, al = this.along(this.pull);
     for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) {
