@@ -100,7 +100,7 @@ function start() {
   const vollSetzen = async (v: number) => { unlock(); sfx.click(); vollWahl = v; store('voll', v); $('#vh').hidden = true; if (await vollbild(!!v) || !v) return vollUi(); vollWahl = 0; store('voll', 0); const t = darfVoll() ? 'Vollbild startet nur, wenn du selbst tippst oder klickst.' : 'Hier ist Vollbild gesperrt. Öffne den Link direkt in Chrome, auf dem iPad in Safari.'; text('#vh', t); $('#vh').hidden = false; if (!menu && !paused) toast('Kein Vollbild möglich'); };
   document.querySelectorAll<HTMLElement>('[data-v]').forEach(e => e.onclick = () => void vollSetzen(+e.dataset.v!)); $('#vb').onclick = () => void vollSetzen(+!istVoll());
   addEventListener('click', e => { const k = (e.target as HTMLElement).closest?.('button'); if (vollWahl && e.isTrusted && k && !k.matches('[data-v],#vb,[data-b]') && !istVoll()) void vollbild(true); }, true);
-  for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, vollUi); vollUi();
+  for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, vollUi); vollUi(); if (matchMedia('(display-mode: fullscreen)').matches) { $('#voll').style.display = $('#vb').style.display = 'none'; vollWahl = 0; } // als App vom Startbildschirm ist immer Vollbild
   // Bildschirm wach halten: Controller zählen für das Gerät nicht als Bedienung
   let wach: WakeLockSentinel | null = null; const wecken = async () => { try { if (!wach || wach.released) wach = await navigator.wakeLock.request('screen'); } catch {} };
   // Regen an/aus: Licht, Pfützen, Schirme, Ton; Schmetterlinge, Wäsche und Katze bleiben drinnen
