@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { U, COMMON, GROUND, TREES, paint, flatShadow } from './paint';
 import { facades, rnd, rr } from './textures';
 import { Kid, Look } from './kid';
+import { buildLife } from './life';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const STREET = -20.5;
@@ -22,10 +23,10 @@ export function buildWorld(scene: THREE.Scene) {
     void main(){ float lit; vec3 c=ground(w.xz,lit); vec3 a=texture2D(tile,w.xz/9.).rgb, b=texture2D(tile,w.zx/23.).rgb;
       float edge=(a.b-.5)*.7+(b.b-.5)*.6;
       float path=smoothstep(.0,.12,${STREET.toFixed(1)}-w.z+edge);
-      vec3 s=mix(vec3(.80,.57,.38),vec3(.95,.75,.51),a.g*.6+b.r*.4); s=mix(s,vec3(.88,.66,.50),smoothstep(.5,.7,b.g)*.6);
-      vec3 d=mix(vec3(.40,.34,.40),vec3(.52,.42,.44),a.g);
-      c=mix(c,mix(d,s,lit),path);
-      float kerb=smoothstep(.0,.08,-28.2-w.z)*smoothstep(.0,.08,w.z+28.6); c=mix(c,mix(vec3(.5,.43,.45),vec3(.97,.87,.68),lit),kerb*.8);
+      vec3 s=mix(vec3(.80,.57,.38),vec3(.95,.75,.51),a.g*.6+b.r*.4); s=mix(s,vec3(.88,.66,.50),smoothstep(.5,.7,b.g)*.6)*tl;
+      vec3 d=mix(vec3(.40,.34,.40),vec3(.52,.42,.44),a.g)*ts;
+      c=mix(c,mix(d,s,lit)*(1.+lampAt(w)*1.5),path);
+      float kerb=smoothstep(.0,.08,-28.2-w.z)*smoothstep(.0,.08,w.z+28.6); c=mix(c,mix(vec3(.5,.43,.45),vec3(.97,.87,.68),lit)*mix(ts,tl,lit),kerb*.8);
       gl_FragColor=vec4(c,1.); }`,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(260, 200).rotateX(-Math.PI / 2), gmat); floor.renderOrder = -2; scene.add(floor);
@@ -33,10 +34,10 @@ export function buildWorld(scene: THREE.Scene) {
   // ---- Himmel
   const sky = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: `varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }`,
-    fragmentShader: COMMON + `varying vec3 d; void main(){ vec3 n=normalize(d); float h=n.y; vec2 p=n.xz/(h+.22);
+    fragmentShader: COMMON + `uniform vec3 skyA, skyB, cloud; uniform float night; varying vec3 d; void main(){ vec3 n=normalize(d); float h=n.y; vec2 p=n.xz/(h+.22);
       vec3 a=texture2D(tile,p*.09+time*.0006).rgb, b=texture2D(tile,p*.031+vec2(time*.0004,.3)).rgb;
-      vec3 c=mix(vec3(.62,.84,.92),vec3(.10,.44,.80),smoothstep(.0,.6,h+(a.g-.5)*.12));
-      float k=smoothstep(.52,.64,b.g*.65+a.g*.35+.05); c=mix(c,mix(vec3(.76,.82,.92),vec3(1.,.96,.86),a.r),k*.9); gl_FragColor=vec4(c,1.); }`,
+      vec3 c=mix(skyA,skyB,smoothstep(.0,.6,h+(a.g-.5)*.12));
+      float k=smoothstep(.52,.64,b.g*.65+a.g*.35+.05); c=mix(c,mix(cloud*.8+skyA*.15,cloud,a.r),k*(.9-night*.45)); vec2 st=floor(n.xz/(h+.5)*90.); float r1=fract(sin(dot(st,vec2(12.98,78.23)))*43758.5); c+=vec3(1.,.95,.8)*step(.988,r1)*night*step(.05,h)*(1.-k)*(.6+.4*sin(time*2.+r1*900.)); vec2 mo=n.xy-vec2(.2,.42); if(n.z<0.) c=mix(c,vec3(1.,.96,.82),smoothstep(.075,.068,length(mo))*smoothstep(.055,.062,length(mo-vec2(.03,.02)))*step(.9,night)); gl_FragColor=vec4(c,1.); }`,
   })); sky.renderOrder = -3; scene.add(sky);
 
   // ---- Grasbüschel: wandern im Vertex-Shader mit der Kamera mit
@@ -93,13 +94,13 @@ export function buildWorld(scene: THREE.Scene) {
         vec3 c=ip.xyz; c.x+=sin(time*.9+ip.x*.4+ip.z)*.035*ip.y*.4;
         vec4 v=viewMatrix*vec4(c,1.); vF=smoothstep(1.2*ip.w,3.*ip.w,-v.z); v.xy+=q; gl_Position=projectionMatrix*v;
         vec3 n=normalize(inn.xyz+vec3(0.,.12,0.)); vL=dot(n,sun)*length(inn.xyz)+(inn.w-.5)*.45; vC=ic; }`,
-    fragmentShader: `uniform sampler2D leaf; varying vec2 u; varying vec3 vC; varying float vL, vF;
+    fragmentShader: `uniform sampler2D leaf; uniform vec3 tl, ts; uniform float lamp; varying vec2 u; varying vec3 vC; varying float vL, vF;
       void main(){ vec4 t=texture2D(leaf,u); if(t.a*vF<.35) discard; float k=smoothstep(-.02,.4,vL+(t.r-.6)*.5);
-        vec3 c=mix(vC*vec3(.36,.52,.56),vC*1.05,k); c=mix(c,vC*vec3(1.35,1.25,.95)+.05,smoothstep(.5,.85,vL+(t.r-.6)*.5)*.75); gl_FragColor=vec4(c,smoothstep(.3,.6,t.a)); }`,
+        vec3 c=mix(vC*vec3(.36,.52,.56)*ts,vC*1.05*tl,k); c=mix(c,(vC*vec3(1.35,1.25,.95)+.05)*tl,smoothstep(.5,.85,vL+(t.r-.6)*.5)*.75); c+=vC*vec3(1.,.72,.38)*lamp*.22*k; gl_FragColor=vec4(c,smoothstep(.3,.6,t.a)); }`,
   })); lm.frustumCulled = false; scene.add(lm);
 
   // ---- Häuserzeile
-  const fm = paint({ map: facades(), noShade: true, rough: .12 }), houses: THREE.BufferGeometry[] = [], roofs: THREE.BufferGeometry[] = [];
+  const fc = facades(), fm = paint({ map: fc.map, glow: fc.glow, noShade: true, rough: .12 }), houses: THREE.BufferGeometry[] = [], roofs: THREE.BufferGeometry[] = [];
   let hx = -46; for (let i = 0; i < 12; i++) {
     const w = rr(7, 9), h = rr(7.2, 9.4), z = -33.5 - (i % 3) * .5, k = (i * 3) % 4, b = new THREE.PlaneGeometry(w, h).translate(hx + w / 2, h / 2, z);
     const uv = b.attributes.uv; for (let j = 0; j < 4; j++) uv.setX(j, (k + uv.getX(j)) / 4); houses.push(col(b, '#ffffff'));
@@ -114,13 +115,13 @@ export function buildWorld(scene: THREE.Scene) {
   for (const x of [-18, -8.5, 1.5, 11.5, 21]) { const z = -19.4; add(cyl(.05, .08, 3.4, x, 1.7, z, '#33474d'), cyl(.13, .17, .4, x, .2, z, '#2b3d43'), cyl(.2, .12, .42, x, 3.6, z, '#ffeebb', 6), cyl(.04, .26, .18, x, 3.9, z, '#2b3d43', 6)); }
   const bench = (x: number, z: number) => { for (let i = 0; i < 3; i++) add(box(2, .05, .12, x, .45, z - .14 + i * .15, '#c65a41'), box(2, .11, .04, x, .62 + i * .14, z - .26, '#c65a41')); for (const s of [-.85, .85]) add(box(.07, .95, .07, x + s, .47, z - .29, '#3b3f42'), box(.07, .45, .07, x + s, .22, z + .15, '#3b3f42')); };
   const benches = [-19, -9.8, 3.6, 12.6]; benches.forEach(x => bench(x, -14.3));
-  const car = (x: number, z: number, c: string, dir = 1) => {
+  const car = (x: number, z: number, c: string, dir = 1) => { const out: THREE.BufferGeometry[] = [], add = (...g: THREE.BufferGeometry[]) => out.push(...g);
     add(col(new THREE.BoxGeometry(3.3, .62, 1.55, 4, 2, 2).translate(x, .68, z), c), box(2.7, .16, 1.5, x - .1 * dir, 1.02, z, c), box(1.95, .5, 1.36, x - .3 * dir, 1.3, z, '#3f5966'), box(2, .1, 1.42, x - .3 * dir, 1.58, z, '#f8efd9'));
     for (const s of [-1, .02, 1]) add(box(.09, .5, 1.4, x - .3 * dir + s * .95, 1.3, z, c));
     for (const s of [-1, 1]) add(col(new THREE.CylinderGeometry(.33, .33, 1.64, 14).rotateX(Math.PI / 2).translate(x + s * 1.02, .33, z), '#2c2c33'), col(new THREE.CylinderGeometry(.18, .18, 1.68, 12).rotateX(Math.PI / 2).translate(x + s * 1.02, .33, z), '#e9e0cc'));
     add(box(3.45, .12, 1.6, x, .45, z, '#efe3c8'), ball(.13, x + 1.63 * dir, .75, z + .5, '#fff2c0'), ball(.13, x + 1.63 * dir, .75, z - .5, '#fff2c0'));
-  };
-  car(8.6, -25.6, '#e2662f'); car(-15, -26.6, '#4d9a94', -1); car(24, -26, '#e8c35a', -1);
+    return out; };
+  add(...car(8.6, -27.2, '#e2662f'), ...car(-15, -27.3, '#4d9a94', -1), ...car(24, -27.2, '#e8c35a', -1));
   for (const [x, z] of [[-20.6, 9], [20.8, -9.6], [20.4, 10], [-20.6, -9.4]]) add(cyl(.03, .17, .42, x, .23, z, '#ef6a35'), cyl(.09, .115, .1, x, .25, z, '#fff4dc'), box(.4, .04, .4, x, .03, z, '#d9572c'));
   // Rucksäcke und Trinkflaschen am Tor
   add(ball(.24, 20.9, .22, 3.6, '#d8463e', 1.15), ball(.15, 21.05, .17, 3.8, '#a93432'), cyl(.05, .05, .24, 20.5, .12, 3.9, '#3fa39a'), ball(.24, -21, .22, 3.4, '#38698a', 1.15));
@@ -137,5 +138,5 @@ export function buildWorld(scene: THREE.Scene) {
     { skin: '#8d5638', hair: '#231a1c', style: 'afro', shirt: '#e8684a', trim: '#ffe8c0', shorts: '#4c4a63', socks: '#ffffff', shoes: '#fff4dc' },
     { skin: '#f0bd94', hair: '#b4562c', style: 'bob', shirt: '#7eb5c4', trim: '#ffffff', shorts: '#8b5a48', socks: '#ffffff', shoes: '#33535f' }];
   [[-19.4, 0], [-18.5, 1], [-9.6, 2], [3.2, 0], [4.1, 2], [12.4, 1]].forEach(([x, k]) => { const f = new Kid(looks[k]); f.root.position.set(x, 0, -14.3); f.sit(); scene.add(f.root); fans.push(f); });
-  return { grass: gg, fans };
+  return { grass: gg, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) };
 }

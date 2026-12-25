@@ -94,10 +94,10 @@ export function leafCard() {
 
 /** Gemalte Hausfassaden, 4 nebeneinander */
 export function facades() {
-  const W = 512, [c, g] = canvas(W * 4, W);
+  const W = 512, [c, g] = canvas(W * 4, W), [gc, gg] = canvas(W * 4, W); gg.fillStyle = '#000'; gg.fillRect(0, 0, W * 4, W); let ox = 0; const lit = (x: number, y: number, w: number, h: number, p: number) => { if (rnd() < p) { const v = rr(150, 255) | 0; gg.fillStyle = `rgb(${v},${v},${v})`; gg.fillRect(ox + x, y, w, h); } };
   const walls = ['#e3b878', '#d98f62', '#ead2a2', '#c9a27c'], shut = ['#3f7f78', '#7a4630', '#5d7f4a', '#3d6687'], awn = ['#d8553a', '#2f8f83', '#e0a63a', '#c84f3c'];
   for (let k = 0; k < 4; k++) {
-    g.save(); g.translate(k * W, 0); g.beginPath(); g.rect(0, 0, W, W); g.clip();
+    ox = k * W; g.save(); g.translate(k * W, 0); g.beginPath(); g.rect(0, 0, W, W); g.clip();
     g.fillStyle = walls[k]; g.fillRect(0, 0, W, W);
     for (let i = 0; i < 900; i++) {
       g.fillStyle = rnd() > .5 ? `rgba(255,236,190,${rnd() * .16})` : `rgba(110,60,50,${rnd() * .12})`;
@@ -109,7 +109,7 @@ export function facades() {
       g.fillStyle = shut[k]; g.fillRect(x - 28, y, 26, h); g.fillRect(x + w + 2, y, 26, h);
       g.fillStyle = 'rgba(0,0,0,.18)'; for (let s = 6; s < h; s += 10) { g.fillRect(x - 26, y + s, 22, 3); g.fillRect(x + w + 4, y + s, 22, 3); }
       g.fillStyle = '#f4e6c8'; g.fillRect(x - 3, y - 4, w + 6, h + 8);
-      g.fillStyle = '#35505f'; g.fillRect(x + 3, y + 3, w - 6, h - 6);
+      g.fillStyle = '#35505f'; g.fillRect(x + 3, y + 3, w - 6, h - 6); lit(x + 3, y + 3, w - 6, h - 6, .62);
       g.fillStyle = 'rgba(160,205,215,.6)'; g.beginPath(); g.moveTo(x + 5, y + h * .6); g.lineTo(x + w * .7, y + 5); g.lineTo(x + w - 5, y + 5); g.lineTo(x + 5, y + h - 8); g.fill();
       g.fillStyle = '#f4e6c8'; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * .4, w, 4);
       if (rnd() > .4) for (let f = 0; f < 22; f++) { g.fillStyle = ['#4d7d3c', '#6f9a3f', '#d9503c', '#f0b83e'][f % 4]; g.beginPath(); g.arc(x + rnd() * w, y + h + rnd() * 14, rr(4, 8), 0, 7); g.fill(); }
@@ -117,11 +117,11 @@ export function facades() {
     for (const x of [70, 226, 382]) { win(x, 40, 60, 84); win(x, 186, 60, 84); }
     // Erdgeschoss: Laden + Tür
     g.fillStyle = '#3a4a50'; g.fillRect(50, 352, 230, 120);
-    g.fillStyle = 'rgba(245,200,120,.55)'; g.fillRect(60, 362, 100, 100); g.fillRect(170, 362, 100, 100);
+    g.fillStyle = 'rgba(245,200,120,.55)'; g.fillRect(60, 362, 100, 100); g.fillRect(170, 362, 100, 100); lit(60, 362, 100, 100, 1); lit(170, 362, 100, 100, 1);
     for (let s = 0; s < 10; s++) { g.fillStyle = s % 2 ? '#f6ead0' : awn[k]; g.beginPath(); g.moveTo(40 + s * 25, 316); g.lineTo(65 + s * 25, 316); g.lineTo(65 + s * 25, 360); g.arc(52.5 + s * 25, 360, 12.5, 0, Math.PI); g.fill(); }
     g.fillStyle = '#f4e6c8'; g.fillRect(352, 338, 92, 174); g.fillStyle = shut[k]; g.fillRect(360, 346, 76, 166);
     g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(368, 356, 26, 60); g.fillRect(402, 356, 26, 60); g.fillRect(368, 430, 60, 66);
     g.restore();
   }
-  return tex(c, false);
+  return { map: tex(c, false), glow: tex(gc, false) };
 }

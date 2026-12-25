@@ -35,7 +35,7 @@ export class Goal {
       vertexShader: `attribute vec3 b; attribute vec2 e; varying vec3 w;
         void main(){ vec3 p=mix(position,b,e.x); vec3 t=normalize(b-position+1e-5), V=normalize(cameraPosition-p); float dist=length(cameraPosition-p);
         w=p+normalize(cross(t,V))*e.y*max(.0075,dist*.00052); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-      fragmentShader: COMMON + `varying vec3 w; void main(){ gl_FragColor=vec4(mix(vec3(.66,.78,.72),vec3(1.,.98,.88),litAt(w.xz+sh*w.y)),.8); }`,
+      fragmentShader: COMMON + `varying vec3 w; void main(){ gl_FragColor=vec4(mix(vec3(.66,.78,.72),vec3(1.,.98,.88),litAt(w.xz+sh*w.y))*(mix(ts,tl,.5)+lampAt(w)*.6),.8); }`,
     })); net.frustumCulled = false; net.renderOrder = 3; this.group.add(net); scene.add(this.group); this.rebuild();
   }
   /** Abstand zur Netzebene; > 0 = Ball beult das Netz aus */

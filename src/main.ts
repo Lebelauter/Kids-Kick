@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { U, PITCH, initPaint, paint, flatShadow, COMMON } from './paint';
+import { U, PITCH, MOODS, setMood, initPaint, paint, flatShadow } from './paint';
 import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Kid, Look } from './kid';
 import { Input } from './input';
 import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
 import { Replay } from './replay';
-import { sfx, unlock, muted, setMuted } from './sound';
+import { sfx, unlock, muted, setMuted, musicOn, setMusic, setMood as soundMood, sleep, measure } from './sound';
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3;
@@ -23,9 +23,9 @@ function start() {
   // ---------- Nachbearbeitung: Pinsel-Filter, Farbstimmung, Vignette
   const rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, stencilBuffer: true, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedInt248Type) }); rt.depthTexture!.format = THREE.DepthStencilFormat;
   const post = new THREE.ShaderMaterial({
-    uniforms: { t: { value: rt.texture }, dp: { value: rt.depthTexture }, px: { value: new THREE.Vector2() }, brush: { value: 1 }, close: { value: 0 }, rush: { value: 0 }, time: U.time, asp: { value: 1 } }, depthTest: false, depthWrite: false,
+    uniforms: { t: { value: rt.texture }, dp: { value: rt.depthTexture }, px: { value: new THREE.Vector2() }, brush: { value: 1 }, close: { value: 0 }, rush: { value: 0 }, glow: { value: new V3() }, time: U.time, asp: { value: 1 } }, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }`,
-    fragmentShader: `varying vec2 u; uniform sampler2D t, dp; uniform vec2 px; uniform float brush, close, rush, time, asp;
+    fragmentShader: `varying vec2 u; uniform sampler2D t, dp; uniform vec2 px; uniform vec3 glow; uniform float brush, close, rush, time, asp;
       vec4 sec(vec2 a, vec2 b){ vec3 m=vec3(0.), s=vec3(0.); for(int i=0;i<=2;i++) for(int j=0;j<=2;j++){ vec3 c=texture2D(t,u+(a*float(i)+b*float(j))*px).rgb; m+=c; s+=c*c; } m/=9.; s=abs(s/9.-m*m); return vec4(m,s.r+s.g+s.b); }
       float h(float n){ return fract(sin(n)*43758.5); }
       float dist(vec2 p){ float z=texture2D(dp,p).r; return .3*260./(260.-z*259.7); }
@@ -37,7 +37,7 @@ function start() {
           vec3 a=vec3(0.); float w=0.; for(int i=0;i<4;i++){ float k=1./(1e-4+pow(q[i].w*60.,3.)); k=min(k,1e4); a+=q[i].rgb*k; w+=k; } c=mix(a/w,texture2D(t,u).rgb,.18); }
         else c=texture2D(t,u).rgb;
         float g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,1.09); c=mix(c,c*c*(3.-2.*c),.28);
-        vec2 d=u-vec2(.02,1.02); c+=vec3(1.,.74,.38)*.15*exp(-dot(d,d)*2.2);
+        vec2 d=u-vec2(.02,1.02); c+=glow*exp(-dot(d,d)*2.2);
         vec2 v=u-.5; c*=1.-dot(v,v)*.42; c=mix(c,c*vec3(1.02,1.,.95),.8);
         if(rush>.01){ vec2 r=v*vec2(asp,1.); float a=atan(r.y,r.x)*26., id=floor(a), f=fract(a); float l=step(.8,h(id+floor(time*14.)))*smoothstep(.5,.1,abs(f-.5))*smoothstep(.36,.75,length(v)*1.35+h(id)*.12); c=mix(c,vec3(1.,.98,.88),l*rush*.5); }
         gl_FragColor=vec4(c,1.); }`,
@@ -72,18 +72,27 @@ function start() {
 
   const rep = new Replay(kids, goals, ballMesh, ballSh), HOME = canvas.parentElement!;
   // ---------- Anzeigen
-  let shake = 0, warp = 1, brushOn = true, paused = false, level = 1, menu = true;
-  try { level = clamp(+(localStorage.getItem('kk-level') ?? 1) | 0, 0, 2); } catch {}
+  let shake = 0, warp = 1, brushOn = true, paused = false, level = 1, menu = true, mood = 1, repMode = 0;
+  const load = (k: string, d: number, max: number) => { try { return clamp(+(localStorage.getItem('kk-' + k) ?? d) | 0, 0, max); } catch { return d; } }, store = (k: string, v: number) => { try { localStorage.setItem('kk-' + k, '' + v); } catch {} };
+  level = load('level', 1, 2); mood = load('mood', 1, 3); repMode = load('replay', 0, 2); brushOn = !load('nobrush', 0, 1); setMusic(!load('nomusic', 0, 1));
+  const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch {} };
+  const applyMood = () => { const q = setMood(mood); post.uniforms.glow.value.set(...q.glow); $('#sky').dataset.m = '' + mood; }; applyMood();
+  $('#sky').onclick = () => { mood = (mood + 1) % 4; store('mood', mood); applyMood(); optUi(); toast(MOODS[mood].name); };
+  const OPT: Record<string, [string[], () => number, (v: number) => void]> = {
+    zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
+    musik: [['An', 'Aus'], () => +!musicOn, v => { setMusic(!v); store('nomusic', v); }], pinsel: [['An', 'Aus'], () => +!brushOn, v => { brushOn = !v; store('nobrush', v); }] };
+  const optUi = () => document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => { const o = OPT[e.dataset.o!]; e.querySelector('b')!.textContent = o[0][o[1]()]; });
+  document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); sfx.click(); }); optUi();
   const text = (q: string, t: string) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   const toast = (t: string, c = '') => { const e = $('#toast'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'on ' + c; };
   const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); $('#go').hidden = !resume; text('#new', resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#card').hidden = false; document.body.classList.add('menu'); };
   const hideCard = () => { $('#card').hidden = true; document.body.classList.remove('menu'); };
   const levelUi = () => document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.l! === level))); levelUi();
-  document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); try { localStorage.setItem('kk-level', '' + level); } catch {} });
+  document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
   $('#new').onclick = () => { unlock(); menu = paused = false; if (inReplay) stopReplay(); rep.clear(); m.replays = true; m.start(level); focus.set(0, 0, 0); $('#goal').className = ''; hideCard(); sfx.whistle(1); toast('Anstoß!'); };
   $('#go').onclick = () => { unlock(); paused = false; hideCard(); };
   const pause = () => { if (menu || paused || m.mode === 'end') return; paused = true; card('Pause', `${m.score[0]} : ${m.score[1]}`, true); }; $('#pause').onclick = pause;
-  document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { last = performance.now(); sleep(document.hidden); if (document.hidden) pause(); });
 
   const n0 = new V3(), up = new V3(0, 0, 0);
   const AIRT = { head: 'Kopfball!', volley: 'Volley!', bike: 'Fallrückzieher!' }; let bullet = 0;
@@ -99,8 +108,8 @@ function start() {
       else if (e.t === 'touch') sfx.touch(); else if (e.t === 'bounce') { sfx.bounce(w); if (w > 4) puff(n0.set(p.x, .05, p.z), 5, 1.6, 'grass'); }
       else if (e.t === 'post') { sfx.post(); shake = .16; puff(p, 9, 3, 'star'); if (!again) toast('Alu!'); } else if (e.t === 'net') { sfx.net(); $('#toast').className = ''; puff(p, 26, 4.5, 'star'); }
       else if (e.t === 'tackle') { sfx.tackle(); puff(n0.set(p.x, .1, p.z), 12, 3, 'grass'); shake = .05; } else if (e.t === 'slide') { sfx.slide(); puff(n0.set(p.x, .06, p.z), 16, 3, 'grass'); } else if (e.t === 'dash') { sfx.dash(); puff(n0.set(p.x, .05, p.z), 9, 2.4, 'grass'); }
-      else if (e.t === 'save') { sfx.save(); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) toast('Parade!', e.who?.team ? 'o' : ''); }
-      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
+      else if (e.t === 'save') { sfx.save(); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) { toast('Parade!', e.who?.team ? 'o' : ''); buzz(25); } }
+      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0); buzz(m.scorer ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'golden') { sfx.whistle(2); toast('Nächstes Tor gewinnt!'); }
       else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} %`); }, 900); }
     }
@@ -108,7 +117,7 @@ function start() {
   // ---------- Camcorder
   let inReplay = false, endT = -1;
   function startReplay() {
-    if (!rep.start(m)) return m.resume(); inReplay = true; endT = -1; $('#goal').className = '';
+    if (repMode === 2 || repMode === 1 && m.scorer === 1 || !rep.start(m)) { rep.clear(); return m.resume(); } inReplay = true; endT = -1; $('#goal').className = '';
     const g = $('#bk') as HTMLCanvasElement; g.width = 160; g.height = Math.round(160 * innerHeight / innerWidth); cam.position.set(-7, 1.7, 3); cam.fov = 60; cam.lookAt(-7.5, .1, -3); cam.updateProjectionMatrix(); draw(); g.getContext('2d')!.drawImage(canvas, 0, 0, g.width, g.height); // unscharfer Park hinter der Kamera
     document.body.classList.add('rep'); $('#lcd').prepend(canvas); resize(); sfx.click();
   }
@@ -137,7 +146,7 @@ function start() {
   // ---------- Kamera
   let camMode = 0, netX = 18; const names = ['Side', 'Close', 'Wide'], focus = new V3(), look = new V3();
   $('#cam').onclick = () => { camMode = (camMode + 1) % 3; $('#cam').textContent = names[camMode]; };
-  $('#snd').onclick = () => { unlock(); setMuted(!muted); $('#snd').classList.toggle('no', muted); }; $('#fx').onclick = () => { brushOn = !brushOn; $('#fx').classList.toggle('no', !brushOn); };
+  $('#snd').onclick = () => { unlock(); setMuted(!muted); $('#snd').classList.toggle('no', muted); };
   function camera(dt: number, bp: THREE.Vector3) {
     const portrait = cam.aspect < 1, net = m.mode === 'net' && !menu, c = m.ctl;
     if (net) {
@@ -155,7 +164,7 @@ function start() {
 
   // ---------- Größe & automatische Qualität
   let q = 2; const Q = [{ dpr: 1, brush: 0, g: 5000 }, { dpr: 1.35, brush: 1, g: 9000 }, { dpr: 2, brush: 1, g: 15000 }];
-  const resize = () => { const box = inReplay ? $('#lcd') : null, w = box ? box.clientWidth : innerWidth, h = box ? box.clientHeight : innerHeight, d = Math.min(devicePixelRatio || 1, Q[q].dpr); R.setPixelRatio(d); R.setSize(w, h, false); rt.setSize(Math.round(w * d), Math.round(h * d)); cam.aspect = w / h; post.uniforms.asp.value = w / h; post.uniforms.px.value.set(1 / (w * d), 1 / (h * d)).multiplyScalar(d > 1.6 ? 1.15 : .8); world.grass.instanceCount = Q[q].g; };
+  const resize = () => { const box = inReplay ? $('#lcd') : null, w = box ? box.clientWidth : innerWidth, h = box ? box.clientHeight : innerHeight, d = Math.min(devicePixelRatio || 1, Q[q].dpr); R.setPixelRatio(d); R.setSize(w, h, false); rt.setSize(Math.round(w * d), Math.round(h * d)); cam.aspect = w / h; U.vh.value = h * d; post.uniforms.asp.value = w / h; post.uniforms.px.value.set(1 / (w * d), 1 / (h * d)).multiplyScalar(d > 1.6 ? 1.15 : .8); world.grass.instanceCount = Q[q].g; };
   addEventListener('resize', resize); resize();
   let slow = 0, fpsA = 0, fpsN = 0;
 
@@ -186,7 +195,8 @@ function start() {
     if (m.mode !== 'banner') { if ($('#goal').className) $('#goal').className = ''; }
     ib.lerpVectors(ball.prev, ball.p, a); if (ball.prev.distanceToSquared(ball.p) > 4) ib.copy(ball.p); U.time.value += gdt; U.focus.value.set(focus.x, focus.z - 2.5);
     if (inReplay && !paused) replayTick(dt);
-    const vis = m.mode === 'play' && !menu && !inReplay;
+    const vis = m.mode === 'play' && !menu && !inReplay; soundMood(menu || paused || m.mode === 'end' || inReplay, mood === 3);
+    world.life.update(paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt, ballMesh.position, m.pl, m.mode === 'banner', menu || inReplay);
     if (!vis) ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false;
     // Figuren
     if (!inReplay) {
@@ -217,7 +227,7 @@ function start() {
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; $('#fps').textContent = Math.round(f) + ' fps'; fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   m.demo(); card('Bolzplatz-Kick', '4 gegen 4, zwei Minuten. Bei Gleichstand gewinnt das nächste Tor.');
-  (window as any).__g = { V3, scene, m, kids, rep, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { V3, scene, m, kids, rep, measure, life: world.life, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }
