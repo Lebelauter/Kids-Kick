@@ -5,7 +5,9 @@ import { Goal } from './goal';
 import { Kid, Look } from './kid';
 import { Input } from './input';
 import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
+import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
 import { sfx, unlock, muted, setMuted, musicOn, setMusic, setMood as soundMood, sleep, measure } from './sound';
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
@@ -65,10 +67,10 @@ function start() {
   const mk = new THREE.Mesh(new THREE.CircleGeometry(.17, 3).rotateZ(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f7e84f' })); scene.add(mk);
 
   // ---------- Partikel (Grasfetzen, Funken)
-  const PN = 140, parts = Array.from({ length: PN }, () => ({ p: new V3(0, -9, 0), v: new V3(), l: 0, s: 1, r: 0, w: 0 })); let pi = 0;
+  const PN = 140, parts = Array.from({ length: PN }, () => ({ p: new V3(0, -9, 0), v: new V3(), l: 0, s: 1, r: 0, w: 0, g: 7 })); let pi = 0;
   const pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(.05, .13), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), PN); pm.frustumCulled = false; for (let i = 0; i < PN; i++) pm.setColorAt(i, new THREE.Color('#fff')); scene.add(pm);
   const cols = { grass: ['#8fb347', '#5f8f3c', '#c2cc62'], star: ['#fff8dc', '#ffe06a', '#8fe0cf'] }, tmpC = new THREE.Color();
-  const puff = (p: THREE.Vector3, n: number, pow: number, kind: keyof typeof cols, dir?: THREE.Vector3) => { for (let i = 0; i < n; i++) { const q = parts[pi]; q.p.copy(p); q.v.set((Math.random() - .5) * pow, Math.random() * pow * .8 + .6, (Math.random() - .5) * pow); if (dir) q.v.addScaledVector(dir, Math.random() * .25); q.l = .5 + Math.random() * .6; q.s = .5 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 20; pm.setColorAt(pi, tmpC.set(cols[kind][i % 3])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true; };
+  const puff = (p: THREE.Vector3, n: number, pow: number, kind: keyof typeof cols, dir?: THREE.Vector3) => { for (let i = 0; i < n; i++) { const q = parts[pi]; q.p.copy(p); q.v.set((Math.random() - .5) * pow, Math.random() * pow * .8 + .6, (Math.random() - .5) * pow); if (dir) q.v.addScaledVector(dir, Math.random() * .25); q.g = 7; q.l = .5 + Math.random() * .6; q.s = .5 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 20; pm.setColorAt(pi, tmpC.set(cols[kind][i % 3])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true; };
 
   const rep = new Replay(kids, goals, ballMesh, ballSh), HOME = canvas.parentElement!;
   // ---------- Anzeigen
@@ -85,14 +87,57 @@ function start() {
   document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); sfx.click(); }); optUi();
   const text = (q: string, t: string) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   const toast = (t: string, c = '') => { const e = $('#toast'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'on ' + c; };
-  const NAMES = ['Kim', 'Toni', 'Robin', 'Luca', 'Sam', 'Jona', 'Mika', 'Charlie'], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
+  const NAMES = ['Kim', 'Toni', 'Robin', 'Luca', ...FREUNDE.names], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
-  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; text('#new', resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#card').hidden = false; document.body.classList.add('menu'); };
+  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; text('#new', resume && cup.on ? 'Turnier verlassen' : resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#lv').hidden = resume && cup.on; $('#cupb').hidden = resume; text('#cupb span', cup.running ? 'Weiter im ' + cup.team.runde : 'Turnier'); shelf(); $('#main').hidden = false; $('#cupc').hidden = true; $('#card').hidden = false; document.body.classList.add('menu'); };
   const hideCard = () => { $('#card').hidden = true; document.body.classList.remove('menu'); };
   const levelUi = () => document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.l! === level))); levelUi();
   document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
-  $('#new').onclick = () => { unlock(); menu = paused = false; if (inReplay) stopReplay(); rep.clear(); m.replays = true; m.start(level); focus.set(0, 0, 0); $('#goal').className = ''; hideCard(); sfx.whistle(1); toast('Anstoß!'); };
+  // ---------- Turnier
+  const cup = new Cup(); let foe: Team = FREUNDE, cere = -1;
+  const dress = (i: number, l: Look) => { const o = kids[i]; o.root.traverse(q => { if (q instanceof THREE.Mesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } }); scene.remove(o.root); kids[i] = new Kid(l); scene.add(kids[i].root); };
+  function setFoe(t: Team) { // Trikots, Namen und Farben der Gegner
+    if (t === foe) return; const own = foe.own || t.own; foe = t; for (let i = 0; i < 4; i++) { dress(4 + i, { ...looks[4 + i], ...t.kit, ...(i ? {} : t.gk) }); NAMES[4 + i] = t.names[i]; } if (own) dress(0, { ...looks[0], ...(t.own ?? {}) });
+    document.documentElement.style.setProperty('--foe', t.farbe); text('#gs i:last-child', t.kurz);
+  }
+  const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
+  const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
+  function kickoff(lv: number, t: Team) { unlock(); menu = paused = false; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); setFoe(t); mood = cup.on ? t.mood : load('mood', 1, 3); applyMood(); optUi(); rep.clear(); m.replays = true; m.start(lv); focus.set(0, 0, 0); $('#goal').className = ''; hideCard(); sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); }
+  function cupCard(title: string, sub: string, go: string) {
+    text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}</small>${t.name}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
+    text('#cupgo', go); $('#cupneu').hidden = !cup.running; text('#cupm', `Im Moment winkt ${MEDAL[Math.min(2, cup.lost)].name}.`); $('#cupp').innerHTML = cupSvg(MEDAL[Math.min(2, cup.lost)].c, MEDAL[Math.min(2, cup.lost)].d); $('#main').hidden = true; $('#cupc').hidden = false; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu');
+  }
+  const cupIntro = () => cupCard('Bolzplatz-Cup', cup.running ? `Als Nächstes: ${cup.team.name}` : 'Drei Siege bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', 'Anstoß!');
+  function home() { cup.on = false; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; m.golden = false; m.demo(); $('#goal').className = ''; card('Bolzplatz-Kick', START); }
+  const START = '4 gegen 4, zwei Minuten. Bei Gleichstand gewinnt das nächste Tor.';
+  $('#new').onclick = () => { if (cup.on && paused) return home(); cup.on = false; kickoff(level, FREUNDE); };
+  $('#cupb').onclick = () => { unlock(); sfx.click(); cupIntro(); }; $('#cupz').onclick = () => { sfx.click(); home(); }; $('#cupneu').onclick = () => { sfx.click(); cup.reset(); cupIntro(); };
+  $('#cupgo').onclick = () => { cup.on = true; kickoff(cup.team.lv, cup.team); };
+  $('#nochmal').onclick = () => { sfx.click(); home(); cupIntro(); }; $('#heim').onclick = () => { sfx.click(); home(); };
+  function cupEnd(a: number, b: number) {
+    const t = cup.team, w = cup.result(a, b); if (w === 'pokal') return ceremony();
+    if (w === 'weiter') { sfx.fanfare(); cupCard(cup.team.runde + '!', `${a} : ${b} gegen ${t.name}. Jetzt wartet: ${cup.team.name}`, 'Anstoß!'); } else cupCard('Knapp daneben', `${a} : ${b} gegen ${t.name}. Kopf hoch, ihr dürft noch mal ran!`, 'Revanche!');
+  }
+  // Pokal: gedrehter Kelch mit zwei Henkeln und Stern
+  const trophy = new THREE.Group(); trophy.visible = false; scene.add(trophy);
+  function ceremony() {
+    const q = MEDAL[cup.medal]; for (const c of [...trophy.children] as THREE.Mesh[]) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); trophy.remove(c); }
+    const tint = (g: THREE.BufferGeometry, c: string) => { const n = (g.index ? g.toNonIndexed() : g), k = new THREE.Color(c); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n.attributes.position.count }, () => [k.r, k.g, k.b]).flat(), 3)); return n; };
+    const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .028 : .065, a = i * Math.PI / 5; star[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+    const g = mergeGeometries([tint(new THREE.LatheGeometry([[0, .13], [.035, .13], [.03, .2], [.045, .23], [.11, .27], [.165, .36], [.185, .5], [.2, .52], [.185, .53], [.165, .5], [.13, .36], [0, .3]].map(([x, y]) => new THREE.Vector2(x, y)), 26), q.c), tint(new THREE.CylinderGeometry(.1, .125, .13, 20).translate(0, .065, 0), '#4a2f2a'), ...[1, -1].map(s => tint(new THREE.TorusGeometry(.085, .017, 8, 18, Math.PI * 1.15).rotateZ(-Math.PI * .57).scale(s, 1.1, 1).translate(s * .165, .4, 0), q.d)), tint(new THREE.ExtrudeGeometry(star, { depth: .02, bevelEnabled: false }).translate(0, .41, .165), '#fff6d8')])!;
+    trophy.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: `varying vec3 n, c, v; void main(){ c=color; n=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); v=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `varying vec3 n, c, v; void main(){ vec3 q=normalize(n); if(dot(q,v)<0.) q=-q; float l=dot(q,normalize(vec3(-.5,.7,.6))), b=smoothstep(-.1,.0,l)*.5+smoothstep(.5,.6,l)*.5, s=smoothstep(.93,.95,dot(q,normalize(normalize(vec3(-.5,.7,.6))+v))); gl_FragColor=vec4(mix(c*vec3(.62,.55,.62),c*1.06,b)+s*.5,1.); }` })), new THREE.Mesh(g, flatShadow())); trophy.children.forEach(c => c.frustumCulled = false); trophy.visible = true; cere = 0; for (const p of m.pl) { p.air = null; p.slide = p.diveT = -1; p.fall = 0; }
+    $('#goal').className = ''; $('#toast').className = ''; document.body.classList.add('sieg'); text('#sieg h1', q.name + 'pokal!'); text('#siegt', q.text); sfx.fanfare(); sfx.goal(true); buzz([60, 40, 60, 40, 200]);
+  }
+  const hL = new V3(), hR = new V3();
+  function ceremonyTick(dt: number) { // Mannschaft jubelt am Mittelkreis, das vorderste Kind hält den Pokal
+    const o = cere; cere += dt; if (Math.floor(o / 5) !== Math.floor(cere / 5)) sfx.goal(true);
+    kids.forEach((k, i) => { const me = i < 4, x = [-.95, .95, 0, -1.75][i], z = [-.35, -.35, .25, -.75][i]; k.air = k.slide = k.dive = k.fall = k.hold = 0; k.cheer = lerp(k.cheer, me ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5)); if (me) k.root.position.set(x, 0, z); else k.root.position.set(-3.6 - (i - 4) * .85, 0, -3.2 - (i % 2) * .5); k.root.rotation.y = me ? Math.sin(cere * .3) * .3 : .5; k.update(dt, 0, 0, 0, 0); });
+    const c = kids[2]; c.root.updateMatrixWorld(true); c.bones[6].getWorldPosition(hL); c.bones[8].getWorldPosition(hR); trophy.position.lerpVectors(hL, hR, .5); trophy.position.y += .19; trophy.rotation.y = cere * 1.1; trophy.scale.setScalar(1.15 * smoothstep(cere, 0, .4));
+    if (frame % 2 === 0) for (let i = 0; i < 2; i++) { const q = parts[pi]; q.p.set((Math.random() - .5) * 6, 3 + Math.random() * 1.6, (Math.random() - .5) * 4); q.v.set((Math.random() - .5) * 1.4, .4, (Math.random() - .5) * 1.4); q.g = 2.6; q.l = 1.15; q.s = 1 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 14; pm.setColorAt(pi, tmpC.set(['#ffc931', '#2fd0b9', '#ec5a3a', '#fff8dc', '#f277a6'][Math.random() * 5 | 0])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true;
+    ballMesh.position.set(-.55, BALL_R, 1.15); ballSh.position.copy(ballMesh.position); ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false; focus.set(0, 0, 0);
+    const port = cam.aspect < 1, an = Math.sin(cere * .28) * .42, D = lerp(port ? 11 : 8.5, port ? 7.6 : 5.6, smoothstep(cere, 0, 2.2)); look.set(port ? 0 : 1.25 * Math.cos(an), port ? .75 : .95, port ? 0 : -1.25 * Math.sin(an)); cam.fov = 34; cam.position.set(look.x + Math.sin(an) * D, 1.5, look.z + Math.cos(an) * D); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
   $('#go').onclick = () => { unlock(); paused = false; hideCard(); };
   const pause = () => { if (menu || paused || m.mode === 'end') return; paused = true; card('Pause', `${m.score[0]} : ${m.score[1]}${fps ? ` · ${fps} Bilder pro Sekunde` : ''}`, true); }; $('#pause').onclick = pause;
   document.addEventListener('visibilitychange', () => { last = performance.now(); sleep(document.hidden); if (document.hidden) pause(); });
@@ -114,7 +159,7 @@ function start() {
       else if (e.t === 'save') { sfx.save(); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) { toast('Parade!', e.who?.team ? 'o' : ''); buzz(25); } }
       else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0); buzz(m.scorer ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'golden') { sfx.whistle(2); toast('Nächstes Tor gewinnt!'); }
-      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} %`); }, 900); }
+      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; if (cup.on) { setTimeout(() => { if (m.mode === 'end' && !menu && cup.on && cere < 0) cupEnd(a, b); }, 900); return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} %`); }, 900); }
     }
   }
   // ---------- Camcorder
@@ -189,14 +234,14 @@ function start() {
     const w = 220, h = 144, X = (x: number) => w / 2 + x * 5.4, Z = (z: number) => h / 2 + z * 5.4, dot = (x: number, z: number, r: number, c: string) => { mini.fillStyle = c; mini.beginPath(); mini.arc(X(x), Z(z), r, 0, 7); mini.fill(); }; mini.fillStyle = '#28435c'; mini.fillRect(0, 0, w, h); mini.strokeStyle = '#a9bfce'; mini.lineWidth = 2.5;
     mini.strokeRect(X(-18), Z(-11.5), 36 * 5.4, 23 * 5.4); mini.beginPath(); mini.moveTo(X(0), Z(-11.5)); mini.lineTo(X(0), Z(11.5)); mini.moveTo(X(3), Z(0)); mini.arc(X(0), Z(0), 16, 0, 7); mini.stroke();
     mini.fillStyle = '#fff'; mini.fillRect(X(-18) - 4, Z(-2.1), 5, 23); mini.fillRect(X(18) - 1, Z(-2.1), 5, 23);
-    for (const p of m.pl) dot(p.p.x, p.p.z, 7, p.team ? '#ff7a54' : '#35c4b5'); mini.strokeStyle = '#fff'; mini.lineWidth = 3; mini.beginPath(); mini.arc(X(m.ctl.p.x), Z(m.ctl.p.z), 9.5, 0, 7); mini.stroke(); dot(ball.p.x, ball.p.z, 4.5, '#fff');
+    for (const p of m.pl) dot(p.p.x, p.p.z, 7, p.team ? foe === FREUNDE ? '#ff7a54' : foe.kit.shirt : '#35c4b5'); mini.strokeStyle = '#fff'; mini.lineWidth = 3; mini.beginPath(); mini.arc(X(m.ctl.p.x), Z(m.ctl.p.z), 9.5, 0, 7); mini.stroke(); dot(ball.p.x, ball.p.z, 4.5, '#fff');
   }
-  const bubbles = [...document.querySelectorAll<HTMLElement>('.call')], bub = bubbles.map(() => ({ id: -1, t: 0 }));
+  const bubbles = [...document.querySelectorAll<HTMLElement>('.call')], bub = bubbles.map(() => ({ id: -1, t: 0, x: -999, y: 0 }));
   function calls(dt: number) { // "PASS!"-Rufe freier Mitspieler, am Bildrand festgehalten
     const mb = $('#fps').getBoundingClientRect(); const portrait = cam.aspect < 1; bub.forEach((b, i) => {
       b.t -= dt; const el = bubbles[i], ok = !menu && m.mode === 'play' && m.owner?.team === 0; if (b.id >= 0 && (b.t <= 0 || !ok)) { b.id = -1; b.t = 1.1 + i * .9; el.classList.remove('on'); }
       if (b.id < 0 && b.t <= 0 && ok) { const p = m.pl.find(q => q.team === 0 && !q.gk && q !== m.ctl && q.call > 0 && !bub.some(o => o.id === q.id)); if (p) { b.id = p.id; b.t = 1.15; el.classList.add('on'); } }
-      if (b.id >= 0) { n0.copy(m.pl[b.id].p); n0.y = 1.95; n0.project(cam); const x = clamp((n0.x * .5 + .5) * innerWidth, portrait ? 48 : mb.right + 48, innerWidth - 48), y = clamp((.5 - n0.y * .5) * innerHeight, portrait && x < mb.left + 175 ? mb.bottom + 58 : 110, innerHeight * .7); el.style.transform = `translate(${x}px,${y}px)`; }
+      if (b.id >= 0) { n0.copy(m.pl[b.id].p); n0.y = 1.95; n0.project(cam); let x = clamp((n0.x * .5 + .5) * innerWidth, portrait ? 48 : mb.right + 48, innerWidth - 48), y = clamp((.5 - n0.y * .5) * innerHeight, portrait && x < mb.left + 175 ? mb.bottom + 58 : 110, innerHeight * .7); const o = bub[0]; if (i && o.id >= 0 && Math.abs(o.x - x) < 80 && Math.abs(o.y - y) < 46) { if (portrait) y = o.y + 46; else x = o.x + 84; } b.x = x; b.y = y; el.style.transform = `translate(${x}px,${y}px)`; }
     });
   }
 
@@ -212,10 +257,11 @@ function start() {
     ib.lerpVectors(ball.prev, ball.p, a); if (ball.prev.distanceToSquared(ball.p) > 4) ib.copy(ball.p); U.time.value += gdt; U.focus.value.set(focus.x, focus.z - 2.5);
     if (inReplay && !paused) replayTick(dt);
     const vis = m.mode === 'play' && !menu && !inReplay; soundMood(menu || paused || m.mode === 'end' || inReplay, mood === 3);
-    world.life.update(paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt, ballMesh.position, m.pl, m.mode === 'banner', menu || inReplay);
+    world.life.update(paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt, ballMesh.position, m.pl, m.mode === 'banner' || cere >= 0, menu || inReplay);
     if (!vis) ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false;
     // Figuren
-    if (!inReplay) {
+    if (cere >= 0 && !menu) ceremonyTick(dt);
+    if (!inReplay && cere < 0) {
     const party = m.mode === 'banner' || m.mode === 'end';
     m.pl.forEach((p, i) => {
       const k = kids[i], own = m.owner === p, won = party && (m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la));
@@ -234,16 +280,16 @@ function start() {
     if (!menu && !paused && (m.mode === 'play' || m.mode === 'net')) rep.record(m, ib);
     }
     for (const G of goals) if (!inReplay && (ball.in === G.side || frame % 8 === 0)) G.rebuild();
-    const pdt = inReplay ? dt * rep.speed * (rep.paused ? 0 : 1) : gdt; parts.forEach((p, i) => { p.l -= pdt; p.v.y -= 7 * pdt; p.v.multiplyScalar(1 - 1.5 * pdt); p.p.addScaledVector(p.v, pdt); if (p.p.y < .02) p.p.y = .02; p.r += p.w * pdt; M.compose(p.p, eq.setFromEuler(ee.set(p.r, p.r * .7, p.r * .4)), sc.setScalar(p.l > 0 ? p.s * Math.min(1, p.l * 3) : 0)); pm.setMatrixAt(i, M); }); pm.instanceMatrix.needsUpdate = true;
-    if (!paused && !inReplay) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
+    const pdt = inReplay ? dt * rep.speed * (rep.paused ? 0 : 1) : gdt; parts.forEach((p, i) => { p.l -= pdt; p.v.y -= p.g * pdt; p.v.multiplyScalar(1 - 1.5 * pdt); p.p.addScaledVector(p.v, pdt); if (p.p.y < .02) p.p.y = .02; p.r += p.w * pdt; M.compose(p.p, eq.setFromEuler(ee.set(p.r, p.r * .7, p.r * .4)), sc.setScalar(p.l > 0 ? p.s * Math.min(1, p.l * 3) : 0)); pm.setMatrixAt(i, M); }); pm.instanceMatrix.needsUpdate = true;
+    if (!paused && !inReplay && cere < 0) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
     text('#s1', '' + m.score[0]); text('#s2', '' + m.score[1]); const sec = Math.ceil(menu ? DURATION : m.time); text('#clock', m.golden ? 'Gold!' : `0${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')}`); $('#time').classList.toggle('hot', !menu && (m.golden || sec <= 10)); $('#stam').style.transform = `scaleX(${m.ctl.stam})`;
     document.body.classList.toggle('cine', !menu && m.mode !== 'play'); post.uniforms.close.value = net ? 1 : 0;
     post.uniforms.brush.value = brushOn && Q[q].brush ? 1 : 0; post.uniforms.rush.value = lerp(post.uniforms.rush.value, vis && m.ctl.speed > 7.4 ? .4 : net ? .5 * (1 - smoothstep(m.modeT, 0, .5)) : 0, 1 - Math.exp(-dt * 8));
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
-  m.demo(); card('Bolzplatz-Kick', '4 gegen 4, zwei Minuten. Bei Gleichstand gewinnt das nächste Tor.');
-  (window as any).__g = { V3, scene, m, kids, rep, measure, life: world.life, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  m.demo(); card('Bolzplatz-Kick', START);
+  (window as any).__g = { V3, scene, m, kids, rep, cup, foe: () => foe.name, measure, life: world.life, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

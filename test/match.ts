@@ -15,7 +15,7 @@ for (const lv of PART === 'ki' ? [0, 1, 2] : []) {
 }
 
 // "Mensch": reagiert nur alle 0,3 s, läuft Richtung Tor, passt unter Druck, schießt aus der Nähe, spitzelt in der Abwehr
-for (const lv of PART === 'mensch' ? [0, 1, 2] : []) { const M = N * 2; let a = 0, b = 0, w = 0, d = 0, kept = 0, gained = 0, shots = [0, 0], first = 0;
+for (const lv of PART === 'mensch' ? [0, 1, 2] : PART === 'turnier' ? [3, 4, 5] : []) { const M = N * 2; let a = 0, b = 0, w = 0, d = 0, kept = 0, gained = 0, shots = [0, 0], first = 0;
   for (let i = 0; i < M; i++) { const s = new THREE.Scene(), m = new Match([new Goal(-1, s), new Goal(1, s)]); m.start(lv); let t = 0, next = 0, shot = -1, lost = 0;
     while (m.mode !== 'end' && t < 400) { m.step(S); m.flow(S); m.ev.length = 0; t += S; if (!lost && m.owner?.team === 1) lost = t; if (m.owner) m.owner.team ? gained++ : kept++; if (m.mode !== 'play') continue; if (shot > 0 && t > shot) { shot = -1; m.release('shoot', .45); }
       if (t > next) { next = t + .3; const c = m.ctl, bl = m.ball.p; if (m.owner === c) { const dg = Math.hypot(18 - c.p.x, c.p.z), pr = m.open(c.p, 0), an = Math.atan2(-c.p.z, 18 - c.p.x) + (Math.random() - .5) * 1.4; m.stick.x = Math.cos(an); m.stick.z = Math.sin(an); m.held.dash = pr > 3; if (dg < 10 && shot < 0) { shot = t + .35; m.stick.z = Math.random() - .5; } else if (pr < 2 && Math.random() < .45) { const g = m.pl.filter(p => p.team === 0 && !p.gk && p !== c).sort((p, q) => m.open(q.p, 0) - m.open(p.p, 0))[0], l = Math.hypot(g.p.x - c.p.x, g.p.z - c.p.z); m.stick.x = (g.p.x - c.p.x) / l; m.stick.z = (g.p.z - c.p.z) / l; m.press('pass'); } }

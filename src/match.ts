@@ -11,6 +11,10 @@ export const LEVELS: Level[] = [
   { name: 'Leicht', speed: .77, react: .42, poke: .22, slide: 0, aim: .3, save: .5, gkReact: .3 },
   { name: 'Mittel', speed: .805, react: .355, poke: .28, slide: .06, aim: .27, save: .555, gkReact: .265 },
   { name: 'Schwer', speed: .89, react: .23, poke: .43, slide: .22, aim: .18, save: .73, gkReact: .2 },
+  // Turnierrunden
+  { name: 'Wespen', speed: .77, react: .42, poke: .22, slide: 0, aim: .3, save: .5, gkReact: .3 },
+  { name: 'Himbeer', speed: .8, react: .365, poke: .27, slide: .06, aim: .275, save: .545, gkReact: .27 },
+  { name: 'Falter', speed: .83, react: .315, poke: .32, slide: .11, aim: .245, save: .6, gkReact: .245 },
 ];
 const MATES: Level = { name: 'Mitspieler', speed: .96, react: .16, poke: .5, slide: .1, aim: .1, save: .88, gkReact: .15 }; // Mitspieler des Menschen
 export type AirKind = 'head' | 'volley' | 'bike';
