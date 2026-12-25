@@ -31,7 +31,7 @@ export class Player {
   constructor(public id: number, public team: number, public gk: boolean, public home: [number, number]) {}
   get speed() { return Math.hypot(this.v.x, this.v.z); }
 }
-export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'elfer' | 'step' | 'air' | 'trick' | 'wall' | 'splash'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
+export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'elfer' | 'step' | 'air' | 'trick' | 'wall' | 'splash'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V; mensch?: number };
 export type Btn = 'shoot' | 'pass' | 'thru' | 'chip' | 'dash' | 'trick';
 export type TrickKind = 'step' | 'tunnel' | 'lob';
 export interface Trick { k: TrickKind; t: number; dx: number; dz: number; side: number; foe: Player | null; ok: boolean; done: boolean }
@@ -81,7 +81,7 @@ export class Match {
   human(p: Player) { return !!this.seat(p); }
   /** spielt in Team t ein Mensch mit? */
   crew(t: number) { return this.auto ? [] : this.seats.filter(s => s.team === t); }
-  emit(t: Ev['t'], p?: V, o: Partial<Ev> = {}) { this.ev.push({ t, p: p?.clone(), ...o }); }
+  emit(t: Ev['t'], p?: V, o: Partial<Ev> = {}) { const s = o.who && this.seat(o.who); this.ev.push({ t, p: p?.clone(), ...o, mensch: o.who ? s ? this.seats.indexOf(s) : -1 : undefined }); }
 
   // ---------- Knöpfe
   press(b: Btn, s = this.seats[0]) {
