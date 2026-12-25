@@ -95,16 +95,22 @@ const SKIN_V = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>`;
 
-export interface PaintOpts { map?: THREE.Texture; glow?: THREE.Texture; vertexColors?: boolean; sway?: number; double?: boolean; rough?: number; noShade?: boolean }
+export interface PaintOpts { map?: THREE.Texture; glow?: THREE.Texture; vertexColors?: boolean; sway?: number; double?: boolean; rough?: number; noShade?: boolean; face?: THREE.Texture }
 /** Universalmaterial für Figuren, Häuser, Tore ... */
 export function paint(o: PaintOpts = {}) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, map: { value: o.map ?? null }, glowMap: { value: o.glow ?? null }, rough: { value: o.rough ?? .35 } },
+    uniforms: { ...U, map: { value: o.map ?? null }, glowMap: { value: o.glow ?? null }, rough: { value: o.rough ?? .35 }, face: { value: o.face ?? null } },
     vertexColors: true, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-    defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.noShade ? { NOSHADE: 1 } : {}) },
+    defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.noShade ? { NOSHADE: 1 } : {}), ...(o.face ? { FIGUR: 1 } : {}) },
     vertexShader: SKIN_V + /* glsl */`
       varying vec3 vN, vW, vC; varying vec2 vUv2;
+      #ifdef FIGUR
+        attribute vec2 art; varying float vF;
+      #endif
       void main(){
+        #ifdef FIGUR
+          vF=art.x;
+        #endif
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
         #include <skinnormal_vertex>
@@ -126,23 +132,35 @@ export function paint(o: PaintOpts = {}) {
     fragmentShader: COMMON + /* glsl */`
       uniform sampler2D map, glowMap; uniform float rough;
       varying vec3 vN, vW, vC; varying vec2 vUv2;
+      #ifdef FIGUR
+        uniform sampler2D face; varying float vF;
+      #endif
       void main(){
         vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
         vec3 base=vC;
         #ifdef MAP
           base*=texture2D(map,vUv2).rgb;
         #endif
+        #ifdef FIGUR
+          if(vF>.5) base=texture2D(face,vUv2).rgb;
+        #endif
         vec3 an=abs(n); vec2 p=an.y>.6?vW.xz:(an.x>.7?vW.zy:vW.xy);
         vec3 t=texture2D(tile,p*.33).rgb;
         float br=(t.g-.5)*rough;
         float d=dot(n,sun);
         float k=smoothstep(-.02,.22,d+br*.8);
+        #ifdef FIGUR
+          br*=1.-.7*vF; k=mix(smoothstep(-.18,.38,d+br*.5),.42+.58*smoothstep(-.45,.45,d),vF);   // weicher als Häuser, das Gesicht nie ganz dunkel
+        #endif
         float shade=1.;
         #ifndef NOSHADE
           shade=mix(.18,1.,litAt(vW.xz+sh*vW.y));
         #endif
         k*=shade;
         vec3 cool=base*vec3(.52,.58,.74)*ts+vec3(.015,.03,.05);
+        #ifdef FIGUR
+          cool=base*mix(vec3(.60,.56,.68),vec3(.74,.62,.64),vF)*ts+vec3(.02,.02,.035);
+        #endif
         vec3 warm=base*vec3(1.10,1.02,.86)*tl+vec3(.035,.02,0.);
         vec3 c=mix(cool,warm,k);
         c+=base*vec3(.16,.2,.1)*max(0.,-n.y)*.6;                 // grünes Bodenlicht
@@ -155,6 +173,26 @@ export function paint(o: PaintOpts = {}) {
         #endif
         gl_FragColor=vec4(c,1.);
       }`,
+  });
+}
+
+/** Tuschelinie der Figuren: Rückseiten, ein wenig nach außen geschoben, in der dunklen Farbe der Fläche */
+export function kontur() {
+  return new THREE.ShaderMaterial({
+    uniforms: U, vertexColors: true, side: THREE.BackSide,
+    vertexShader: SKIN_V + /* glsl */`
+      attribute vec2 art; varying vec3 vC;
+      void main(){
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 w=modelMatrix*vec4(transformed,1.); vC=color; float d=distance(w.xyz,cameraPosition);
+        w.xyz+=normalize(mat3(modelMatrix)*objectNormal)*art.y*clamp(d*.0009,.0015,.013);
+        gl_Position=projectionMatrix*viewMatrix*w;
+      }`,
+    fragmentShader: `uniform vec3 ts; varying vec3 vC; void main(){ gl_FragColor=vec4((vC*vec3(.42,.28,.27)+vec3(.03,.015,.02))*ts,1.); }`,
   });
 }
 

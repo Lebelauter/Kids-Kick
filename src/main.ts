@@ -3,8 +3,9 @@ import { U, WET, puddle, PITCH, PLACES, setPitch, MOODS, setMood, initPaint, pai
 import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Rain, umbrella } from './rain';
-import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
+import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid';
+const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, marke, naechster, padName, reihe, wort, type Taste } from './pad';
 import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -60,11 +61,7 @@ function start() {
   const m = new Match(goals), ball = m.ball;
 
   // ---------- Kinder
-  const T = { shirt: '#1f9c93', trim: '#f6efd8', shorts: '#25364b', socks: '#f6efd8' }, O = { shirt: '#e9512f', trim: '#fff0d6', shorts: '#4a2f3a', socks: '#fff0d6' };
-  const looks: Look[] = [
-    { ...T, shirt: '#e9b93c', shorts: '#1f7f78', skin: '#e8b48c', hair: '#c9893f', style: 'bob', shoes: '#25364b' }, { ...T, skin: '#8a5436', hair: '#221a1e', style: 'afro', shoes: '#f6efd8' }, { ...T, skin: '#f0c19a', hair: '#a8492a', style: 'zopf', shoes: '#ffc931' }, { ...T, skin: '#d9976b', hair: '#2f2024', style: 'wild', shoes: '#ec6a3a' },
-    { ...O, shirt: '#7d4a8c', shorts: '#33284a', skin: '#c98a5e', hair: '#30211f', style: 'wild', shoes: '#ffc931' }, { ...O, skin: '#efbd95', hair: '#d9a14e', style: 'wild', shoes: '#33535f' }, { ...O, skin: '#6e432d', hair: '#1f181b', style: 'zopf', shoes: '#fff0d6' }, { ...O, skin: '#e6ab7e', hair: '#5a3323', style: 'bob', shoes: '#25364b' }];
-  const kids = looks.map(l => { const k = new Kid(l); scene.add(k.root); return k; });
+  const kids = einkleiden(standard(), FREUNDE).looks.map(l => { const k = new Kid(l, true); scene.add(k.root); return k; });
   const ringOf = (r0: number, r1: number, c: string, o: number) => { const r = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide })); r.renderOrder = 2; scene.add(r); return r; };
   const ring = ringOf(.43, .52, '#f7e84f', .95), aimRing = ringOf(.5, .55, '#f3f0b0', .85), aimRing2 = ringOf(.4, .43, '#f3f0b0', .6);
   const mk = new THREE.Mesh(new THREE.CircleGeometry(.17, 3).rotateZ(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f7e84f' })); scene.add(mk);
@@ -127,9 +124,9 @@ function start() {
   const cup = new Cup(); let foe: Team = FREUNDE, cere = -1;
   let mein = lesen((() => { try { return localStorage.getItem('kk-team'); } catch { return null; } })()), punkte = ['#35c4b5', '#ff7a54'], ed = -2, edT = 0, edX = 0, ruck = 0; // ed: Umkleide, -2 zu, -1 Trikot, 0..3 Kind
   const an: string[] = [];
-  const dress = (i: number, l: Look) => { const w = JSON.stringify(l); if (an[i] === w) return; an[i] = w; const o = kids[i], alt = o.root, neu = new Kid(l); neu.root.position.copy(alt.position); neu.root.rotation.copy(alt.rotation); neu.root.visible = alt.visible; neu.t = o.t; neu.cheer = o.cheer; alt.traverse(q => { if (q instanceof THREE.Mesh) { if (q instanceof THREE.SkinnedMesh) q.skeleton.dispose(); q.geometry.dispose(); (q.material as THREE.Material).dispose(); } }); scene.remove(alt); kids[i] = neu; scene.add(neu.root); };
+  const dress = (i: number, l: Look) => { const w = JSON.stringify(l); if (an[i] === w) return; an[i] = w; const o = kids[i], alt = o.root, neu = new Kid(l, true); neu.root.position.copy(alt.position); neu.root.rotation.copy(alt.rotation); neu.root.visible = alt.visible; neu.t = o.t; neu.cheer = o.cheer; o.weg(); scene.remove(alt); kids[i] = neu; scene.add(neu.root); };
   function setFoe(t: Team) { // Trikots, Namen und Farben beider Teams
-    foe = t; const k = einkleiden(mein, t, looks); k.looks.forEach((l, i) => { dress(i, l); NAMES[i] = i < 4 ? mein.kinder[i].name : t.names[i - 4]; }); punkte = [k.ichPunkt, k.foePunkt];
+    foe = t; const k = einkleiden(mein, t); k.looks.forEach((l, i) => { dress(i, l); NAMES[i] = i < 4 ? mein.kinder[i].name : t.names[i - 4]; }); punkte = [k.ichPunkt, k.foePunkt];
     const st = document.documentElement.style; st.setProperty('--foe', k.foe); st.setProperty('--me', k.ich); text('#gs i', mein.name.toUpperCase()); text('#gs i:last-child', t.kurz);
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
@@ -167,7 +164,7 @@ function start() {
   function ceremonyTick(dt: number) { // Mannschaft jubelt am Mittelkreis, das vorderste Kind hält den Pokal
     cam.near = .3; const o = cere; cere += dt; if (Math.floor(o / 5) !== Math.floor(cere / 5)) sfx.goal(true);
     kids.forEach((k, i) => { const me = i < 4, x = [-.95, .95, 0, -1.75][i], z = [-.35, -.35, .25, -.75][i]; k.air = k.slide = k.dive = k.fall = k.hold = 0; k.cheer = lerp(k.cheer, me ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5)); if (me) k.root.position.set(x, 0, z); else k.root.position.set(-3.6 - (i - 4) * .85, 0, -3.2 - (i % 2) * .5); k.root.rotation.y = me ? Math.sin(cere * .3) * .3 : .5; k.update(dt, 0, 0, 0, 0); });
-    const c = kids[2]; c.root.updateMatrixWorld(true); c.bones[6].getWorldPosition(hL); c.bones[8].getWorldPosition(hR); trophy.position.lerpVectors(hL, hR, .5); trophy.position.y += .19; trophy.rotation.y = cere * 1.1; trophy.scale.setScalar(1.15 * smoothstep(cere, 0, .4));
+    const c = kids[2]; c.root.updateMatrixWorld(true); c.bones[6].getWorldPosition(hL); c.bones[8].getWorldPosition(hR); trophy.position.lerpVectors(hL, hR, .5); trophy.position.y += .37; trophy.rotation.y = cere * 1.1; trophy.scale.setScalar(1.15 * smoothstep(cere, 0, .4));
     if (frame % 2 === 0) for (let i = 0; i < 2; i++) { const q = parts[pi]; q.p.set((Math.random() - .5) * 6, 3 + Math.random() * 1.6, (Math.random() - .5) * 4); q.v.set((Math.random() - .5) * 1.4, .4, (Math.random() - .5) * 1.4); q.g = 2.6; q.l = 1.15; q.s = 1 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 14; pm.setColorAt(pi, tmpC.set(['#ffc931', '#2fd0b9', '#ec5a3a', '#fff8dc', '#f277a6'][Math.random() * 5 | 0])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true;
     ballMesh.position.set(-.55, BALL_R, 1.15); ballSh.position.copy(ballMesh.position); ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false; focus.set(0, 0, 0);
     const port = cam.aspect < 1, an = Math.sin(cere * .28) * .42, D = lerp(port ? 11 : 8.5, port ? 7.6 : 5.6, smoothstep(cere, 0, 2.2)); look.set(port ? 0 : 1.25 * Math.cos(an), port ? .75 : .95, port ? 0 : -1.25 * Math.sin(an)); cam.fov = 34; cam.position.set(look.x + Math.sin(an) * D, 1.5, look.z + Math.cos(an) * D); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -328,8 +325,8 @@ function start() {
   const wo = () => (ed < 0 ? mein : mein.kinder[ed]) as any;
   function umkleide(i: number) { // Seite wechseln und Felder neu aufbauen
     const neu = ed === -2; ed = i; if (neu) { edT = 0; edX = 0; $('#card').hidden = true; $('#umk').hidden = false; for (let q = 4; q < 8; q++) kids[q].root.visible = false; ballMesh.visible = ballSh.visible = false; } if (i < 0) edT = 0; else ruck = 0;
-    const felder = i < 0 ? ['trikot', 'zweit', 'muster', 'hose', 'tor'] : ['frisur', 'haar', 'haut', 'extra', 'schuhe'], o = wo();
-    $('#uf').innerHTML = `<div class="uk"><label>${i < 0 ? 'Teamname' : 'Name'}<input id="un" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>${i < 0 ? '' : '<div class="nr"><span id="unl">Nummer</span><div role="group" aria-labelledby="unl"><button data-n="-1" aria-label="Nummer kleiner">−</button><b id="unr" aria-live="polite"></b><button data-n="1" aria-label="Nummer größer">+</button></div></div>'}</div>` + felder.map(f => `<div class="ur" role="group" aria-label="${(REIHE[f] ?? WAHL[f])[0]}"><h3>${(REIHE[f] ?? WAHL[f])[0]}</h3><div>${REIHE[f] ? REIHE[f][1].map(([n, c], k) => `<button class="fa" data-f="${f}" data-k="${k}" style="--c:${c}" aria-label="${n}"></button>`).join('') : WAHL[f][1].map((n, k) => `<button class="wa" data-f="${f}" data-k="${k}">${n}</button>`).join('')}</div></div>`).join('');
+    const felder = i < 0 ? ['trikot', 'zweit', 'muster', 'hose', 'tor'] : ['frisur', 'haar', 'haut', 'extra', 'schuhe'], o = wo(), wer = i < 0 ? '' : `<div class="ur" role="group" aria-label="Kind"><h3>Kind</h3><div>${KINDER.map((k, n) => `<button class="kb" data-f="typ" data-k="${n}" aria-label="${k.text}"><img src="${BILD[n]}" alt=""></button>`).join('')}</div></div>`;
+    $('#uf').innerHTML = `<div class="uk"><label>${i < 0 ? 'Teamname' : 'Name'}<input id="un" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>${i < 0 ? '' : '<div class="nr"><span id="unl">Nummer</span><div role="group" aria-labelledby="unl"><button data-n="-1" aria-label="Nummer kleiner">−</button><b id="unr" aria-live="polite"></b><button data-n="1" aria-label="Nummer größer">+</button></div></div>'}</div>` + wer + felder.map(f => `<div class="ur" role="group" aria-label="${(REIHE[f] ?? WAHL[f])[0]}"><h3>${(REIHE[f] ?? WAHL[f])[0]}</h3><div>${REIHE[f] ? REIHE[f][1].map(([n, c], k) => `<button class="fa" data-f="${f}" data-k="${k}" style="--c:${c}" aria-label="${n}"></button>`).join('') : WAHL[f][1].map((n, k) => `<button class="wa" data-f="${f}" data-k="${k}">${n}</button>`).join('')}</div></div>`).join('');
     const n = $('#un') as HTMLInputElement; n.value = o.name; n.oninput = () => { o.name = sauber(n.value, standardName(i)); merken(); umkUi(); }; n.onblur = () => { n.value = o.name; }; n.onkeydown = e => { if (e.key === 'Enter') n.blur(); };
     $('#uf').scrollTop = 0; umkUi();
   }
@@ -341,7 +338,7 @@ function start() {
   }
   $('#uf').onclick = e => {
     const b = (e.target as HTMLElement).closest('button'), o = wo(); if (!b) return; sfx.click();
-    if (b.dataset.n) { do o.nr = (o.nr - 1 + +b.dataset.n + 99) % 99 + 1; while (mein.kinder.some(k => k !== o && k.nr === o.nr)); ruck = 2.6; } else { o[b.dataset.f!] = +b.dataset.k!; if (b.dataset.f === 'muster') edT = 0; } merken(); umkUi();
+    if (b.dataset.n) { do o.nr = (o.nr - 1 + +b.dataset.n + 99) % 99 + 1; while (mein.kinder.some(k => k !== o && k.nr === o.nr)); ruck = 2.6; } else if (b.dataset.f === 'typ') { const n = +b.dataset.k!, q = mein.kinder.find(k => k !== o && k.typ === n); if (q) { const f = ['typ', 'haut', 'haar', 'frisur', 'schuhe', 'extra'] as const; for (const e of f) [q[e], o[e]] = [o[e], q[e]]; } else wechseln(o, n); kids[ed].cheer = 1; } else { o[b.dataset.f!] = +b.dataset.k!; if (b.dataset.f === 'muster') edT = 0; } merken(); umkUi();
   };
   document.querySelectorAll<HTMLElement>('#ut button').forEach((e, i) => e.onclick = () => { sfx.click(); umkleide(i - 1); });
   $('#uz').onclick = () => { sfx.click(); if (ed < 0) wuerfelTrikot(mein); else { wuerfelKind(mein, ed); kids[ed].cheer = 1; } merken(); umkleide(ed); };
@@ -352,8 +349,8 @@ function start() {
     for (let i = 0; i < 4; i++) { const k = kids[i], w = (edT + 20 - i * .35) % 8, dreh = eng ? Math.PI * 2 * smoothstep(w, 4, 7)  : ruck > 0 && ed === i ? Math.PI : Math.sin(edT * .7) * .45; k.air = k.slide = k.dive = k.fall = k.hold = k.trick = k.fooled = 0; k.kickT = -1; k.cheer = lerp(k.cheer, 0, 1 - Math.exp(-dt * 1.6)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5));
       const x = eng ? (i - 1.5) * .62 : (i - edX) * 1.7; k.root.position.set(neuX(k, x, dt), 0, 0); let d = dreh - k.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.root.rotation.y += d * (1 - Math.exp(-dt * 8)); k.update(dt, 0, 0, 0, 0); }
     ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false; focus.set(0, 0, 0); cam.fov = 34; cam.near = .3; const T2 = 2 * Math.tan(17 * Math.PI / 180), r = $('#umk').getBoundingClientRect();
-    const fw = land ? r.left / innerWidth : 1, fh = land ? 1 : r.top / innerHeight, D = Math.max((eng ? 1.75 : 1.62) / (T2 * fh), (eng ? 2.55 : .95) / (T2 * cam.aspect * fw)), ox = (1 - fw) / 2 * T2 * cam.aspect * D, oy = (1 - fh) / 2 * T2 * D;
-    look.set(ox, .74 - oy, 0); cam.position.set(ox, .74 - oy + D * .13, D); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const fw = land ? r.left / innerWidth : 1, fh = land ? 1 : r.top / innerHeight, D = Math.max((eng ? 1.9 : 1.8) / (T2 * fh), (eng ? 2.55 : .95) / (T2 * cam.aspect * fw)), ox = (1 - fw) / 2 * T2 * cam.aspect * D, oy = (1 - fh) / 2 * T2 * D;
+    look.set(ox, .8 - oy, 0); cam.position.set(ox, .8 - oy + D * .13, D); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   const neuX = (k: Kid, x: number, dt: number) => edT < .06 && ed < 0 ? x : lerp(k.root.position.x, x, 1 - Math.exp(-dt * 10));
 
@@ -447,9 +444,9 @@ function start() {
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
     for (const f of world.fans) f.root.position.y = (f.root.userData.y ?? 0) + (party ? Math.abs(Math.sin(now * .012 + f.root.position.x)) * .22 : 0);
-    const c = kids[m.ctl.id].root.position; ring.visible = vis; mk.visible = vis && !zwei; ring.position.set(c.x, .045, c.z); mk.position.set(c.x, 1.82 + Math.sin(now * .006) * .04, c.z);
+    const c = kids[m.ctl.id].root.position; ring.visible = vis; mk.visible = vis && !zwei; ring.position.set(c.x, .045, c.z); mk.position.set(c.x, 1.96 + Math.sin(now * .006) * .04, c.z);
     ring.geometry.setDrawRange(0, zwei || input.mitPad ? Math.ceil(m.ctl.stam * 40) * 6 : Infinity); ring2.visible = vis && !!zwei; const elf = !!zwei && m.mode === 'pen' && !menu;
-    schild2.forEach((q, i) => { const s = m.seats[i], P = m.pen, da = !!zwei && !!s && (vis || elf && (s === P!.sa || s === P!.sk)); q.visible = da; if (!da) return; const o = kids[s.ctl.id].root.position; q.position.set(o.x, (s.ctl.air ? 2.1 : 1.86) + Math.sin(now * .006 + i) * .03, o.z); q.quaternion.copy(cam.quaternion); q.scale.setScalar(elf && s === P!.sk && !P!.guard ? .75 : elf ? .5 : weite); if (i) { ring2.position.set(o.x, .045, o.z); ring2.geometry.setDrawRange(0, Math.ceil(s.ctl.stam * 40) * 6); } });
+    schild2.forEach((q, i) => { const s = m.seats[i], P = m.pen, da = !!zwei && !!s && (vis || elf && (s === P!.sa || s === P!.sk)); q.visible = da; if (!da) return; const o = kids[s.ctl.id].root.position; q.position.set(o.x, (s.ctl.air ? 2.2 : 2) + Math.sin(now * .006 + i) * .03, o.z); q.quaternion.copy(cam.quaternion); q.scale.setScalar(elf && s === P!.sk && !P!.guard ? .75 : elf ? .5 : weite); if (i) { ring2.position.set(o.x, .045, o.z); ring2.geometry.setDrawRange(0, Math.ceil(s.ctl.stam * 40) * 6); } });
     const tgt = vis && m.owner && m.human(m.owner) ? m.aim(m.owner) : vis && m.target && !m.human(m.target) && m.crew(m.target.team).length ? m.target : null; aimRing.visible = aimRing2.visible = !!tgt; if (tgt) { const q = kids[tgt.id].root.position; aimRing.position.set(q.x, .045, q.z); aimRing2.position.copy(aimRing.position); }
     // Ball
     ballMesh.position.copy(ib); ballSh.position.copy(ib); ax.set(ball.v.z, 0, -ball.v.x); const w = ax.length(); if (w > .05) ballMesh.quaternion.premultiply(dq.setFromAxisAngle(ax.divideScalar(w), w * gdt / BALL_R));
@@ -460,12 +457,13 @@ function start() {
     if (!paused && !inReplay && cere < 0 && ed === -2) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
     { const z = m.pen ? m.pen.goals : m.score; text('#s1', '' + z[0]); text('#s2', '' + z[1]); } const sec = Math.ceil(menu ? DURATION : m.time); text('#clock', m.pen ? 'Elfer' : `0${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')}`); $('#time').classList.toggle('hot', !menu && !m.pen && sec <= 10); legende(dt); $('#stam').style.transform = `scaleX(${m.ctl.stam})`;
     document.body.classList.toggle('cine', !menu && m.mode !== 'play' && m.mode !== 'pen'); elferUi(); post.uniforms.close.value = net ? 1 : 0;
+    for (const k of kids) k.linie!.visible = q > 0; // Tuschelinie nur, solange das Gerät flott genug ist
     post.uniforms.brush.value = brushOn && Q[q].brush ? 1 : 0; post.uniforms.rush.value = lerp(post.uniforms.rush.value, vis && m.ctl.speed > 7.4 ? .4 : net ? .5 * (1 - smoothstep(m.modeT, 0, .5)) : 0, 1 - Math.exp(-dt * 8));
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); card('Bolzplatz-Kick', START);
-  (window as any).__g = { V3, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, looks, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(+WET.on); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { V3, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(+WET.on); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }
