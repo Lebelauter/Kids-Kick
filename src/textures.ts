@@ -5,11 +5,11 @@ let seed = 7;
 export const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed & 0xfffffff) / 0x10000000; };
 export const rr = (a: number, b: number) => a + rnd() * (b - a);
 
-function canvas(w: number, h = w) {
+export function canvas(w: number, h = w) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   return [c, c.getContext('2d', { willReadFrequently: true })!] as const;
 }
-function tex(c: HTMLCanvasElement, repeat = true) {
+export function tex(c: HTMLCanvasElement, repeat = true) {
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8; return t;
@@ -127,6 +127,11 @@ export function facades() {
 }
 
 // ---------- Hinterhof
+/** Lichtkarte aus einer Funktion: 1 = Sonne, 0 = Schatten; f = weiches Rauschen */
+export function maske(licht: (x: number, z: number, f: (x: number, z: number) => number) => number) {
+  const N = 768, [c, g] = canvas(N), im = g.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4; im.data[k] = Math.max(0, Math.min(1, licht((i / N - .5) * MASK, (j / N - .5) * MASK, fbm))) * 255; im.data[k + 3] = 255; }
+  g.putImageData(im, 0, 0); const t = tex(c, false); t.flipY = false; return t as THREE.Texture;
+}
 /** Schatten im Hof: Dachkanten links, Baum rechts, Wäscheleinen */
 export function yardMask() {
   const N = 1024, [c, g] = canvas(N), im = g.createImageData(N, N);

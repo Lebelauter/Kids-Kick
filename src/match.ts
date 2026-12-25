@@ -1,6 +1,6 @@
 // Spiellogik 4 gegen 4: Spieler, Ball, Torwart, KI. Ohne Grafik und DOM, daher auch als schneller Test lauffähig.
 import * as THREE from 'three';
-import { PITCH, WET, puddle } from './paint';
+import { PITCH, WET, puddle, rutscht } from './paint';
 import { Shootout } from './penalty';
 import type { Goal } from './goal';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
@@ -14,8 +14,11 @@ export const LEVELS: Level[] = [
   { name: 'Schwer', speed: .89, react: .23, poke: .43, slide: .22, aim: .18, save: .73, gkReact: .2, fool: 0.6, trick: 0.12 },
   // Turnierrunden
   { name: 'Wespen', speed: .77, react: .42, poke: .22, slide: 0, aim: .3, save: .5, gkReact: .3, fool: 0.92, trick: 0.01 },
+  { name: 'Piraten', speed: .785, react: .39, poke: .245, slide: .03, aim: .288, save: .522, gkReact: .285, fool: 0.87, trick: 0.03 },
   { name: 'Himbeer', speed: .8, react: .365, poke: .27, slide: .06, aim: .275, save: .545, gkReact: .27, fool: 0.82, trick: 0.06 },
+  { name: 'Füchse', speed: .8, react: .37, poke: .265, slide: .06, aim: .29, save: .54, gkReact: .27, fool: 0.78, trick: 0.08 }, // auf glattem, engem Platz: spielt sich schwerer, als die Zahlen aussehen
   { name: 'Falter', speed: .83, react: .315, poke: .32, slide: .11, aim: .245, save: .6, gkReact: .245, fool: 0.7, trick: 0.1 },
+  { name: 'Löwen', speed: .836, react: .305, poke: .33, slide: .12, aim: .24, save: .608, gkReact: .24, fool: 0.68, trick: 0.12 },
 ];
 const MATES: Level = { name: 'Mitspieler', speed: .96, react: .16, poke: .5, slide: .1, aim: .1, save: .88, gkReact: .15, fool: 0.55, trick: 0.05 }; // Mitspieler des Menschen
 const DUELL: Level = { name: 'Duell', speed: .96, react: .2, poke: .4, slide: .08, aim: .15, save: .62, gkReact: .24, fool: .72, trick: 0 }; // zu zweit gegeneinander: beide Teams gleich stark
@@ -130,7 +133,7 @@ export class Match {
   }
 
   // ---------- Vorhersage
-  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : WET.on ? 1.55 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
+  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : rutscht() ? 1.55 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
   private tmp = new V3(); private splashT = 0;
   intercept(p: Player) {
     const sp = 6.6 * this.pace(p.team), y0 = this.ball.p.y, vy = this.ball.v.y;
@@ -159,7 +162,7 @@ export class Match {
     for (let i = 0; i < 3; i++) {
       const lead = kind === 'pass' ? t * .85 : t * .5; at.set(m.p.x + m.v.x * lead, 0, m.p.z + m.v.z * lead);
       if (kind === 'thru') { const room = Math.max(0, PITCH.x - 2.8 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
-      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + (WET.on ? 3.5 : 5) * d + this.soak(b.p, at) * 7), WET.on ? 6.8 : 7.5, 17); t = d / (v0 * .82); }
+      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + (rutscht() ? 3.5 : 5) * d + this.soak(b.p, at) * 7), rutscht() ? 6.8 : 7.5, 17); t = d / (v0 * .82); }
     }
     const err = (rand() - .5) * (this.human(p) ? .03 : this.lv(p.team).aim * .7), a = Math.atan2(at.z - b.p.z, at.x - b.p.x) + err, d = d2(at, b.p);
     this.headBall = rand() < .45; if (kind === 'chip') { v0 = d / t * 1.04; b.v.set(Math.cos(a) * v0, G * t / 2 - b.p.y / t, Math.sin(a) * v0); } else b.v.set(Math.cos(a) * v0, .4, Math.sin(a) * v0);
@@ -364,7 +367,7 @@ export class Match {
     if (Math.abs(b.curl) > .01) { const h = Math.hypot(b.v.x, b.v.z); if (h > 1) { const cx = -b.v.z / h, cz = b.v.x / h, f = b.curl * h * .42 * dt; b.v.x += cx * f; b.v.z += cz * f; } b.curl *= Math.exp(-dt * .9); }
     b.p.addScaledVector(b.v, dt);
     if (b.p.y < BALL_R) { b.p.y = BALL_R; if (b.v.y < -1.1) { this.emit('bounce', b.p, { pow: -b.v.y }); const pd = puddle(b.p.x, b.p.z) > 0, e = pd ? .72 : WET.on ? .95 : .86; if (pd) { this.emit('splash', b.p, { pow: 5 - b.v.y }); this.splashT = .14; } b.v.y *= pd ? -.26 : -.56; b.v.x *= e; b.v.z *= e; b.curl *= .4; } else b.v.y = 0; }
-    if (!air) { const h = Math.hypot(b.v.x, b.v.z), f = Math.max(0, 1 - ((WET.on ? 1.05 : 1.7) + h * (WET.on ? .07 : .1) + Math.min(1, puddle(b.p.x, b.p.z) * 3) * 6.5) * dt / Math.max(h, .01)); b.v.x *= f; b.v.z *= f; if ((this.splashT -= dt) < 0 && h > 1.8 && puddle(b.p.x, b.p.z) > 0) { this.splashT = .1; this.emit('splash', b.p, { pow: h, v: b.v.clone() }); } }
+    if (!air) { const h = Math.hypot(b.v.x, b.v.z), f = Math.max(0, 1 - ((rutscht() ? 1.05 : 1.7) + h * (rutscht() ? .07 : .1) + Math.min(1, puddle(b.p.x, b.p.z) * 3) * 6.5) * dt / Math.max(h, .01)); b.v.x *= f; b.v.z *= f; if ((this.splashT -= dt) < 0 && h > 1.8 && puddle(b.p.x, b.p.z) > 0) { this.splashT = .1; this.emit('splash', b.p, { pow: h, v: b.v.clone() }); } }
     for (const g of this.goals) {
       const gx = g.side * PITCH.x, rr = BALL_R + .055, hit = (dx: number, dy: number, dz: number) => { const d = Math.hypot(dx, dy, dz); if (d < rr && d > 1e-5) { n.set(dx / d, dy / d, dz / d); b.p.addScaledVector(n, rr - d); const vn = b.v.dot(n); if (vn < 0) { b.v.addScaledVector(n, -vn * 1.62); if (vn < -3) this.emit('post', b.p); } } };
       for (const z of [-PITCH.goalW, PITCH.goalW]) if (b.p.y < PITCH.goalH) hit(b.p.x - gx, 0, b.p.z - z); if (Math.abs(b.p.z) < PITCH.goalW) hit(b.p.x - gx, b.p.y - PITCH.goalH, 0);

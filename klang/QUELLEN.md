@@ -6,7 +6,7 @@ Die Dateien sind zugeschnitten, gefiltert und zum Teil übereinandergelegt. `nam
 | Datei | Quelle |
 | --- | --- |
 | `schuss`, `pass`, `ballan`, `prall`, `mauer`, `fangen` | „Thwack Sounds“ (AntumDeluge), „100 CC0 SFX“ 1 und 2 (rubberduck), „Punch“ (qubodup), „37 hits/punches“ (Independent.nu, qubodup), „58 Random Sound Effects“ (TokyoGeisha), alle über OpenGameArt; „PunchRegular“ aus Meta Open Sound |
-| `rempler`, `graetsche`, `sprint`, `wusch`, `wiese`, `pflaster`, `hund` | Meta Open Sound (Oculus Audio Pack) |
+| `rempler`, `graetsche`, `sprint`, `wusch`, `wiese`, `pflaster`, `sand`, `schnee`, `hund` | Meta Open Sound (Oculus Audio Pack) |
 | `netz` | Meta Open Sound; „Sound Effects Pack“ (OwlishMedia, OpenGameArt) |
 | `alu` | Meta Open Sound; „Metal Impact Sounds“ (BMacZero) und „Thwack Sounds“ (AntumDeluge), OpenGameArt |
 | `kinder`, `ruf` | „Children Voices“ (Yaroslav_Novikov, OpenGameArt) |
@@ -17,7 +17,9 @@ Die Dateien sind zugeschnitten, gefiltert und zum Teil übereinandergelegt. `nam
 | `vogel` | „Bird Chirping Sounds“ (syncopika, OpenGameArt); freesound.org 181132 (keweldog) |
 | `katze` | „Baby Animals Sounds Pack“ (Technopeasant, OpenGameArt) |
 | `klingel` | „Bicycle Sounds“ (AntumDeluge, OpenGameArt) |
-| `loop-park`, `loop-hof`, `loop-nacht`, `loop-regen` | Meta Open Sound (Oculus Audio Pack) |
+| `loop-park`, `loop-hof`, `loop-nacht`, `loop-regen`, `loop-meer` | Meta Open Sound (Oculus Audio Pack) |
+| `loop-winter` | Meta Open Sound (Wind, Windspiel); „Children Voices“ (Yaroslav_Novikov, OpenGameArt), leise übereinandergelegt |
+| `loop-stadion` | „Children Voices“ (Yaroslav_Novikov, OpenGameArt), vielfach übereinandergelegt; freesound.org 221567, 221568 (AlaskaRobotics), 138114 (snakebarney) |
 
 Bezogen über:
 - OpenGameArt, CC0-Spiegel: https://github.com/zuujis-cc0

@@ -11,7 +11,7 @@ import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
-import { sfx, klingt, unlock, tonAn, setTon, setHof, von, musicOn, setMusic, setMood as soundMood, setRain, sleep, measure } from './sound';
+import { sfx, klingt, unlock, tonAn, setTon, setKulisse, von, musicOn, setMusic, setMood as soundMood, setRain, sleep, measure } from './sound';
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3;
@@ -83,11 +83,11 @@ function start() {
   const buzz = (p: number | number[]) => { if (vibAn) try { navigator.vibrate?.(p); } catch {} };
   const applyMood = () => { const q = setMood(mood); post.uniforms.glow.value.set(...q.glow); $('#sky').dataset.m = '' + mood; }; applyMood();
   $('#sky').onclick = () => { mood = (mood + 1) % 4; store('mood', mood); applyMood(); optUi(); toast(MOODS[mood].name); };
-  const GRASS = cols.grass, DUST = ['#d9c7a6', '#b8a68c', '#efe0c0'];
-  function setOrt(i: number) { if (i === ort) return; ort = i; setHof(i); setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = i ? DUST : GRASS; focus.set(0, 0, 0); }
+  const STAUB = { wiese: cols.grass, pflaster: ['#d9c7a6', '#b8a68c', '#efe0c0'], sand: ['#f0d6a4', '#d9b27c', '#fbe9c4'], schnee: ['#ffffff', '#cfe0f2', '#eef5fc'] }, WETTER = ['Trocken', 'Regen']; let nass = 0;
+  function setOrt(i: number) { if (i === ort) return; ort = i; setKulisse(i); setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = STAUB[PITCH.boden]; WETTER[1] = PITCH.schnee ? 'Schneefall' : 'Regen'; focus.set(0, 0, 0); }
   const OPT: Record<string, [string[], () => number, (v: number) => void]> = {
-    platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(+WET.on); menu = true; m.replays = false; m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
-    wetter: [['Trocken', 'Regen'], () => +WET.on, v => { store('regen', v); setRegen(v); }],
+    platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(nass); menu = true; m.replays = false; m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
+    wetter: [WETTER, () => nass, v => { store('regen', v); setRegen(v); }],
     ton: [['An', 'Aus'], () => +!tonAn, v => { setTon(!v); store('noton', v); }], musik: [['An', 'Aus'], () => +!musicOn, v => { setMusic(!v); store('nomusic', v); }], pinsel: [['An', 'Aus'], () => +!brushOn, v => { brushOn = !v; store('nobrush', v); }],
     vib: [['An', 'Aus'], () => +!vibAn, v => { vibAn = !v; store('novib', v); if (vibAn) { buzz(40); for (const k of [0, 1]) input.rumpeln(k, .6, .6, 200); } }] };
   // Vollbild oder Fenster. Der Browser erlaubt den Wechsel nur bei Tippen oder Klick; die Wahl wird gemerkt und beim nächsten Besuch mit dem ersten Tippen auf einen Menüknopf wieder eingeschaltet
@@ -105,6 +105,7 @@ function start() {
   // Regen an/aus: Licht, Pfützen, Schirme, Ton; Schmetterlinge, Wäsche und Katze bleiben drinnen
   const rain = new Rain(scene); mk.renderOrder = 2;
   function setRegen(v: number) {
+    nass = v; world.life.flocken?.(!!v); if (PITCH.schnee) v = 0; // im Winterdorf schneit es statt zu regnen
     WET.on = !!v; rain.group.visible = !!v; setRain(!!v); applyMood(); if (v) rain.sort();
     const L = world.life; L.dry?.forEach(o => o.visible = !v); if (!v && !world.group.userData.shades) return;
     const S: THREE.Object3D[] = world.group.userData.shades ??= [...world.fans.map((f, i) => { const u = umbrella(i); u.position.y -= .12; f.root.add(u); return u; }), ...(L.walkers ?? []).map((w, i) => { const u = umbrella(i + 1); u.position.y += .32; w.k.root.add(u); return u; })]; S.forEach(u => u.visible = !!v);
@@ -131,13 +132,13 @@ function start() {
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
   const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
-  function kickoff(lv: number, t: Team, elfer = false) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); halbSeite.fill(-1); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
+  function kickoff(lv: number, t: Team, elfer = false) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); halbSeite.fill(-1); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, PLACES.length - 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
   function cupCard(title: string, sub: string, go: string) {
-    text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}${t.ort ? ' · Hinterhof' : ''}${t.regen ? ' · Regen' : ''}</small>${t.name}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
+    text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}${t.ort ? ' · ' + PLACES[t.ort].name : ''}${t.regen ? PLACES[t.ort].schnee ? ' · Schneefall' : ' · Regen' : ''}</small>${t.name}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
     text('#cupgo', go); $('#cupneu').hidden = !cup.running; text('#cupm', `Im Moment winkt ${MEDAL[Math.min(2, cup.lost)].name}.`); $('#cupp').innerHTML = cupSvg(MEDAL[Math.min(2, cup.lost)].c, MEDAL[Math.min(2, cup.lost)].d); $('#main').hidden = true; $('#cupc').hidden = false; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu');
   }
-  const cupIntro = () => cupCard('Bolzplatz-Cup', cup.running ? `Als Nächstes: ${cup.team.name}` : 'Drei Siege bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', 'Anstoß!');
-  function home() { void wach?.release().catch(() => {}); wach = null; cup.on = false; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; card('Bolzplatz-Kick', START); }
+  const cupIntro = () => cupCard('Bolzplatz-Cup', cup.running ? `Als Nächstes: ${cup.team.name}` : 'Sechs Siege auf fünf Plätzen bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', 'Anstoß!');
+  function home() { void wach?.release().catch(() => {}); wach = null; cup.on = false; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; card('Bolzplatz-Kick', START); }
   const START = '4 gegen 4, zwei Minuten. Bei Gleichstand gibt es Elfmeterschießen.';
   let nurElf = false; $('#new').onclick = () => { if ((cup.on || zwei) && paused) return home(); cup.on = false; kickoff(level, FREUNDE, !!zwei && nurElf); };
   $('#raus').onclick = () => { sfx.click(); home(); };
@@ -312,8 +313,8 @@ function start() {
       cam.fov = 34; const e = 1 - Math.exp(-dt * 4), k = menu ? 0 : zwei ? .22 : clamp(1.15 - Math.hypot(c.p.x - bp.x, c.p.z - bp.z) / 14, .25, .55), ld = m.mode === 'play' ? .4 : 0, dir = m.attacking ? 1 : zwei === 1 ? -1 : -.6, c2 = m.seats[1]?.ctl ?? c, cx = (c.p.x + c2.p.x) / 2, cz = (c.p.z + c2.p.z) / 2;
       weite = lerp(weite, zwei ? clamp(1 + (Math.max(Math.abs(c.p.x - c2.p.x) / (portrait ? 1 : 2), Math.abs(c.p.z - c2.p.z)) - 5) * .045, 1.06, 1.42) : 1, 1 - Math.exp(-dt * 1.8));
       const vx = lerp(clamp(ball.v.x, -9, 9), c.v.x, k), vz = lerp(clamp(ball.v.z, -9, 9), c.v.z, k);
-      if (m.mode !== 'banner' && m.mode !== 'end') { focus.x = lerp(focus.x, clamp(lerp(bp.x, cx, k) + vx * ld + dir * (portrait ? .7 : 1.8), (portrait ? 1 : 4) - PITCH.x, PITCH.x - (portrait ? 1 : 4)), e); focus.z = lerp(focus.z, clamp(lerp(bp.z, cz, k) + vz * ld * .5, PITCH.yard ? -3.4 : -7.5, PITCH.yard ? 3.8 : 8), e); }
-      const D = (portrait ? 23.5 : 16) * [1, .76, 1.35][camMode] * weite * (halb ? 1.1 : 1) * (PITCH.yard ? .9 : 1), el = .5; look.set(focus.x, .4, focus.z + (portrait ? 1.3 : halb ? 2.6 : -.2)); cam.position.set(look.x, look.y + Math.sin(el) * D, look.z + Math.cos(el) * D);
+      if (m.mode !== 'banner' && m.mode !== 'end') { focus.x = lerp(focus.x, clamp(lerp(bp.x, cx, k) + vx * ld + dir * (portrait ? .7 : 1.8), (portrait ? 1 : 4) - PITCH.x, PITCH.x - (portrait ? 1 : 4)), e); focus.z = lerp(focus.z, clamp(lerp(bp.z, cz, k) + vz * ld * .5, PITCH.fz[0], PITCH.fz[1]), e); }
+      const D = (portrait ? 23.5 : 16) * [1, .76, 1.35][camMode] * weite * (halb ? 1.1 : 1) * PITCH.nah, el = .5; look.set(focus.x, .4, focus.z + (portrait ? 1.3 : halb ? 2.6 : -.2)); cam.position.set(look.x, look.y + Math.sin(el) * D, look.z + Math.cos(el) * D);
     }
     if (shake > .002) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; shake *= Math.exp(-dt * 9); }
     cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -400,7 +401,7 @@ function start() {
 
   const mini = ($('#mini') as HTMLCanvasElement).getContext('2d')!;
   function minimap() {
-    const w = 220, h = 144, k = PITCH.yard ? 7.2 : 5.4, X = (x: number) => w / 2 + x * k, Z = (z: number) => h / 2 + z * k, dot = (x: number, z: number, r: number, c: string) => { mini.fillStyle = c; mini.beginPath(); mini.arc(X(x), Z(z), r, 0, 7); mini.fill(); }; mini.fillStyle = '#28435c'; mini.fillRect(0, 0, w, h); mini.strokeStyle = '#a9bfce'; mini.lineWidth = 2.5;
+    const w = 220, h = 144, k = 97 / PITCH.x, X = (x: number) => w / 2 + x * k, Z = (z: number) => h / 2 + z * k, dot = (x: number, z: number, r: number, c: string) => { mini.fillStyle = c; mini.beginPath(); mini.arc(X(x), Z(z), r, 0, 7); mini.fill(); }; mini.fillStyle = '#28435c'; mini.fillRect(0, 0, w, h); mini.strokeStyle = '#a9bfce'; mini.lineWidth = 2.5;
     mini.strokeRect(X(-PITCH.x), Z(-PITCH.z), PITCH.x * 2 * k, PITCH.z * 2 * k); mini.beginPath(); mini.moveTo(X(0), Z(-PITCH.z)); mini.lineTo(X(0), Z(PITCH.z)); mini.moveTo(X(0) + 16, Z(0)); mini.arc(X(0), Z(0), 16, 0, 7); mini.stroke();
     mini.fillStyle = '#fff'; mini.fillRect(X(-PITCH.x) - 4, Z(-2.1), 5, 4.2 * k); mini.fillRect(X(PITCH.x) - 1, Z(-2.1), 5, 4.2 * k);
     for (const p of m.pl) dot(p.p.x, p.p.z, 7, punkte[p.team]); mini.strokeStyle = '#fff'; mini.lineWidth = 3; m.seats.forEach((s, i) => { if (zwei) mini.strokeStyle = SITZ[i]; mini.beginPath(); mini.arc(X(s.ctl.p.x), Z(s.ctl.p.z), 9.5, 0, 7); mini.stroke(); }); dot(ball.p.x, ball.p.z, 4.5, '#fff');
@@ -440,7 +441,7 @@ function start() {
       const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .13 && !A.done) { k.kick(1, .8); k.kickT = .13 - (A.dur - A.t); } }
       { const T = p.trick, st = T?.k === 'step'; k.trick = st ? 1 : 0; if (st) { k.trickT = T!.t / .46; k.trickSide = -T!.side; } k.fooled = p.fooled > .12 && !k.slide ? 1 : 0; }
       if (p.poke > 0 && k.kickT < 0) { k.kick(1, .15); k.kickT = .06; }
-      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), !!PITCH.yard); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : fwd < -.5 ? -fwd * .7 : p.speed, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1));
+      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : fwd < -.5 ? -fwd * .7 : p.speed, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1));
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
     for (const f of world.fans) f.root.position.y = (f.root.userData.y ?? 0) + (party ? Math.abs(Math.sin(now * .012 + f.root.position.x)) * .22 : 0);
@@ -462,8 +463,8 @@ function start() {
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
-  setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); card('Bolzplatz-Kick', START);
-  (window as any).__g = { V3, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(+WET.on); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); card('Bolzplatz-Kick', START);
+  (window as any).__g = { V3, PITCH, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

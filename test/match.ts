@@ -1,6 +1,6 @@
 // KI-Partien ohne Grafik: node test/run-match.mjs – misst Tore, Pässe, Paraden und Hänger
-import * as THREE from 'three'; import { Goal } from '../src/goal'; import { setPitch, PITCH, WET } from '../src/paint'; import { Match, LEVELS, BALL_R, type Seat } from '../src/match';
-const N = +(process.argv[2] ?? 6), S = 1 / 120, ARG = process.argv[3] ?? '', PART = ARG.replace('@hof', '').replace('+regen', ''); if (ARG.includes('+regen')) { WET.on = true; console.log = (l => (...a: any[]) => l('REGEN', ...a))(console.log); } if (ARG.includes('@hof')) { setPitch(1); console.log = (l => (...a: any[]) => l('HOF', ...a))(console.log); }
+import * as THREE from 'three'; import { CUP } from '../src/cup'; import { Goal } from '../src/goal'; import { setPitch, PITCH, WET } from '../src/paint'; import { Match, LEVELS, BALL_R, type Seat } from '../src/match';
+const N = +(process.argv[2] ?? 6), S = 1 / 120, ARG = process.argv[3] ?? '', PART = ARG.replace(/@\w+/, '').replace('+regen', ''); if (ARG.includes('+regen')) { WET.on = true; console.log = (l => (...a: any[]) => l('REGEN', ...a))(console.log); } { const o = ARG.match(/@(\d)/); if (o) { setPitch(+o[1]); console.log = (l => (...a: any[]) => l(PITCH.name, ...a))(console.log); } } if (ARG.includes('@hof')) { setPitch(1); console.log = (l => (...a: any[]) => l('HOF', ...a))(console.log); }
 // Elfmeter wie ein Mensch: zielt mittelgut, reagiert im Tor nach react s (Zeitlupe .38)
 const plan = { cut: -1, z: 0, y: 0, pow: .5, seen: -1, right: true };
 function elfer(m: Match, how = 'normal', react = .42) {
@@ -14,7 +14,7 @@ for (const lv of PART === 'ki' ? [0, 1, 2] : []) {
     const s = new THREE.Scene(), m = new Match([new Goal(-1, s), new Goal(1, s)]); m.demo(); m.level = LEVELS[lv]; for (const k of Object.values(m.stats)) k[0] = k[1] = 0; let still = 0; const lp = new THREE.Vector3();
     for (let t = 0; t < 120; t += S) { m.step(S); m.flow(S); m.ev.length = 0; steps++; if (m.owner) own[m.owner.team]++; else loose++;
       if (![m.ball.p.x, m.ball.v.y, ...m.pl.map(p => p.p.x + p.p.z)].every(Number.isFinite)) bad++;
-      if (Math.abs(m.ball.p.x) > (PITCH.yard ? 16.3 : 21) || Math.abs(m.ball.p.z) > PITCH.wz + .3 || m.ball.p.y < BALL_R - .01) far++;
+      if (Math.abs(m.ball.p.x) > (PITCH.yard ? PITCH.x + 2.8 : 21) || Math.abs(m.ball.p.z) > PITCH.wz + .3 || m.ball.p.y < BALL_R - .01) far++;
       if (m.mode === 'play' && m.ball.p.distanceTo(lp) < .5) { still += S; if (still > 4) { stuck++; still = 0; if (stuck < 4) console.log('  Hänger bei', m.ball.p.toArray().map(v => +v.toFixed(1)), m.owner?.id, m.chaser.map(c => c?.id)); } } else { still = 0; lp.copy(m.ball.p); } }
     sum.goals[0] += m.score[0]; sum.goals[1] += m.score[1]; for (const k of Object.keys(m.stats) as (keyof typeof m.stats)[]) { sum[k][0] += m.stats[k][0]; sum[k][1] += m.stats[k][1]; }
   }
@@ -22,7 +22,7 @@ for (const lv of PART === 'ki' ? [0, 1, 2] : []) {
 }
 
 // "Mensch": reagiert nur alle 0,3 s, läuft Richtung Tor, passt unter Druck, schießt aus der Nähe, spitzelt in der Abwehr
-for (const lv of PART === 'mensch' ? [0, 1, 2] : PART === 'turnier' || PART === 'trickser' ? [3, 4, 5] : []) { const M = N * 2; let a = 0, b = 0, w = 0, d = 0, kept = 0, gained = 0, shots = [0, 0], first = 0, pens = 0;
+for (const lv of PART === 'mensch' ? [0, 1, 2] : PART === 'turnier' || PART === 'trickser' ? CUP.map(t => t.lv).filter(l => !process.env.LV || +process.env.LV === l) : []) { if (process.env.CUP) { const t = CUP.find(t => t.lv === lv)!; setPitch(t.ort); WET.on = !!t.regen && !PITCH.schnee; } const M = N * 2; let a = 0, b = 0, w = 0, d = 0, kept = 0, gained = 0, shots = [0, 0], first = 0, pens = 0;
   for (let i = 0; i < M; i++) { const s = new THREE.Scene(), m = new Match([new Goal(-1, s), new Goal(1, s)]); m.start(lv); let t = 0, next = 0, shot = -1, lost = 0;
     while (m.mode !== 'end' && t < 400) { m.step(S); m.flow(S); m.ev.length = 0; t += S; if (!lost && m.owner?.team === 1) lost = t; if (m.owner) m.owner.team ? gained++ : kept++; if (m.mode === 'pen') { elfer(m); continue; } if (m.mode !== 'play') continue; if (shot > 0 && t > shot) { shot = -1; m.release('shoot', .45); }
       if (t > next) { next = t + .3; const c = m.ctl, bl = m.ball.p; if (m.owner === c) { if (PART === 'trickser' && Math.random() < .3 && m.trickFor(c, m.stick.x, m.stick.z).foe) m.press('trick'); const dg = Math.hypot(PITCH.x - c.p.x, c.p.z), pr = m.open(c.p, 0), an = Math.atan2(-c.p.z, PITCH.x - c.p.x) + (Math.random() - .5) * 1.4; m.stick.x = Math.cos(an); m.stick.z = Math.sin(an); m.held.dash = pr > 3; if (dg < 10 && shot < 0) { shot = t + .35; m.stick.z = Math.random() - .5; } else if (pr < 2 && Math.random() < .45) { const g = m.pl.filter(p => p.team === 0 && !p.gk && p !== c).sort((p, q) => m.open(q.p, 0) - m.open(p.p, 0))[0], l = Math.hypot(g.p.x - c.p.x, g.p.z - c.p.z); m.stick.x = (g.p.x - c.p.x) / l; m.stick.z = (g.p.z - c.p.z) / l; m.press('pass'); } }

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { U, COMMON, WATER, WET, PLACES, paint, flatShadow } from './paint';
 import { bricks, chalk, yardMask, rnd, rr } from './textures';
 import { Kid, Look } from './kid'; import { lights, parts } from './life'; import { sfx } from './sound';
-import { tools } from './world';
+import { tools } from './teile';
 export function buildYard(root: THREE.Object3D, fc: { map: THREE.Texture; glow: THREE.Texture }, looks: Look[]) {
   const { col, box, cyl, ball, norm, clusterInto, leafMesh, greens } = tools, group = new THREE.Group(); root.add(group); const P = PLACES[1], BX = P.wx + .15, BZ = P.wz + .15, WALL = 2.9;
   // ---- Boden: Asphalt im Käfig, Pflaster drumherum
