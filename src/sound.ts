@@ -5,5 +5,6 @@ function tone(f0: number, f1: number, len: number, vol: number, type: Oscillator
 export const sfx = {
   touch: () => { tone(150, 80, .06, .12); burst(900, 1, .03, .05); }, kick: (p: number) => { tone(210, 48, .16, .5 + p * .3); burst(1500, .8, .05, .25 + p * .2); },
   bounce: (v: number) => tone(130, 70, .08, Math.min(.3, v * .04)), post: () => { tone(820, 790, .5, .22, 'triangle'); tone(1370, 1340, .35, .12); burst(2500, 1, .04, .3); },
-  net: () => burst(3800, .7, .5, .3, 'bandpass', .02), goal: () => { burst(1100, .6, 2.2, .3, 'bandpass', .25); burst(2100, 1.4, 1.8, .16, 'bandpass', .35); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .09, 'triangle', .25 + i * .09)); }, dash: () => burst(700, .5, .22, .12),
+  net: () => burst(3800, .7, .5, .3, 'bandpass', .02), goal: () => { burst(1100, .6, 2.2, .3, 'bandpass', .25); burst(2100, 1.4, 1.8, .16, 'bandpass', .35); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .35, .09, 'triangle', .25 + i * .09)); }, tackle: () => { tone(120, 60, .1, .3); burst(600, 1, .1, .25); }, slide: () => burst(1900, .5, .45, .16, 'bandpass', .04), save: () => { tone(170, 90, .1, .35); burst(900, .6, .9, .2, 'bandpass', .15); }, whistle: (n = 1) => { for (let i = 0; i < n; i++) { tone(2250, 2200, i === n - 1 ? .5 : .16, .09, 'square', i * .24); tone(2310, 2260, i === n - 1 ? .5 : .16, .07, 'square', i * .24); } },
+  dash: () => burst(700, .5, .22, .12),
 };

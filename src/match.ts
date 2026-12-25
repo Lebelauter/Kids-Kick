@@ -1,0 +1,299 @@
+// Spiellogik 4 gegen 4: Spieler, Ball, Torwart, KI. Ohne Grafik und DOM, daher auch als schneller Test lauffähig.
+import * as THREE from 'three';
+import { PITCH } from './paint';
+import type { Goal } from './goal';
+const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
+export const BALL_R = .15; const G = 9.81, rand = Math.random;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), d2 = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export interface Level { name: string; speed: number; react: number; poke: number; slide: number; aim: number; save: number; gkReact: number }
+export const LEVELS: Level[] = [
+  { name: 'Leicht', speed: .77, react: .42, poke: .22, slide: 0, aim: .3, save: .5, gkReact: .3 },
+  { name: 'Mittel', speed: .85, react: .29, poke: .36, slide: .12, aim: .23, save: .64, gkReact: .22 },
+  { name: 'Schwer', speed: .98, react: .14, poke: .62, slide: .45, aim: .1, save: .88, gkReact: .15 },
+];
+const MATES: Level = { name: 'Mitspieler', speed: .96, react: .16, poke: .5, slide: .1, aim: .1, save: .88, gkReact: .15 }; // Mitspieler des Menschen
+export class Player {
+  p = new V3(); prev = new V3(); v = new V3(); head = 0; dash = 0; dashCd = 0; stam = 1; free = 0; stun = 0; fall = 0;
+  slide = -1; poke = -1; pokeCd = 0; dive = 0; diveT = -1; diveV = 0; diveY = 0; react = 0; slip = 1; hold = 0; hit = false;
+  leadA = 0; touch = 0; had = false; ownT = 0; charge = 0; kick: null | { t: number; pow: number; tz: number | null; done: boolean } = null;
+  want = { x: 0, z: 0, sprint: false }; spot = new V3(); fast = false; thinkT = rand() * .2; accX = 0; accZ = 0; call = 0; run = 0;
+  constructor(public id: number, public team: number, public gk: boolean, public home: [number, number]) {}
+  get speed() { return Math.hypot(this.v.x, this.v.z); }
+}
+export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step'; p?: V; pow?: number; who?: Player; v?: V };
+export type Btn = 'shoot' | 'pass' | 'thru' | 'chip' | 'dash';
+export const DURATION = 120;
+
+export class Match {
+  pl: Player[] = []; ball = { p: new V3(0, BALL_R, 0), prev: new V3(), v: new V3(), curl: 0, in: 0 }; ev: Ev[] = [];
+  owner: Player | null = null; target: Player | null = null; targetT = 0; last = 0; ctl!: Player; auto = true; level = LEVELS[1];
+  stick = { x: 0, z: 0 }; held: Record<Btn, boolean> = { shoot: false, pass: false, thru: false, chip: false, dash: false };
+  mode: 'play' | 'net' | 'banner' | 'end' = 'play'; modeT = 0; score = [0, 0]; time = DURATION; golden = false; scorer = 0; goalSide = 1; freeze = 0;
+  chaser: (Player | null)[] = [null, null]; stats = { pass: [0, 0], ok: [0, 0], shot: [0, 0], save: [0, 0], tackle: [0, 0] };
+  private buf: { b: 'shoot' | 'pass' | 'thru' | 'chip'; pow: number; t: number } | null = null; private netSnd = false; private swapT = 0; private teamT = 0; private marks = new Map<Player, Player>(); private n = new V3(); private passer: Player | null = null; private shotT = 9;
+  constructor(public goals: Goal[]) {
+    const H: [number, number][] = [[-17, 0], [-10, 0], [-5, -5.5], [-4, 5.5]];
+    for (const t of [0, 1]) H.forEach(([x, z], i) => this.pl.push(new Player(this.pl.length, t, i === 0, [t ? -x : x, t ? -z : z])));
+    this.kickoff(0);
+  }
+  side(t: number) { return t ? -1 : 1; }                         // Angriffsrichtung
+  lv(t: number) { return t === 1 ? this.level : MATES; }
+  start(level: number) { this.level = LEVELS[level]; this.auto = false; this.score = [0, 0]; this.time = DURATION; this.golden = false; for (const k of Object.values(this.stats)) k[0] = k[1] = 0; this.kickoff(0); }
+  demo() { this.auto = true; this.time = 1e9; this.score = [0, 0]; this.kickoff(rand() > .5 ? 1 : 0); }
+  kickoff(t: number) {
+    for (const p of this.pl) {
+      const s = this.side(p.team); p.p.set(p.home[0], 0, p.home[1]); if (!p.gk && p.team !== t) p.p.x = Math.min(p.p.x * s, -4) * s;
+      p.v.set(0, 0, 0); p.head = s * Math.PI / 2; Object.assign(p, { stam: 1, stun: 0, fall: 0, slide: -1, poke: -1, dive: 0, diveT: -1, free: 0, kick: null, had: false, dash: 0, dashCd: 0, run: 0, charge: 0 }); p.spot.copy(p.p); p.prev.copy(p.p);
+    }
+    const c = this.pl[t * 4 + 3]; c.p.set(-this.side(t) * .55, 0, 0); c.prev.copy(c.p); const b = this.ball; b.p.set(0, BALL_R, 0); b.prev.copy(b.p); b.v.set(0, 0, 0); b.curl = b.in = 0;
+    this.owner = c; this.target = null; this.last = t; this.ctl = t === 0 ? c : this.pl[3]; this.mode = 'play'; this.modeT = 0; this.freeze = 1.1; this.buf = null; this.shotT = 9;
+  }
+  get attacking() { return this.owner ? this.owner.team === 0 : this.target ? this.target.team === 0 : this.last === 0; }
+  human(p: Player) { return !this.auto && p === this.ctl; }
+  emit(t: Ev['t'], p?: V, o: Partial<Ev> = {}) { this.ev.push({ t, p: p?.clone(), ...o }); }
+
+  // ---------- Knöpfe
+  press(b: Btn) {
+    if (this.auto || this.mode !== 'play') return; const me = this.ctl;
+    if (b === 'dash') { if (me.dashCd <= 0 && me.stam > .15 && me.stun <= 0) { me.dash = .17; me.dashCd = .9; me.stam -= .1; this.emit('dash', me.p); } return; }
+    if (this.attacking) { if (b !== 'shoot') this.buf = { b, pow: .5, t: .55 }; }
+    else if (b === 'shoot') this.doPoke(me); else if (b === 'thru') this.doSlide(me); else if (b === 'chip') this.swap(true);
+  }
+  release(b: Btn, pow: number) { if (!this.auto && this.mode === 'play' && b === 'shoot' && this.attacking) this.buf = { b: 'shoot', pow, t: .55 }; }
+  swap(manual = false) {
+    const c = this.pl.filter(p => p.team === 0 && !p.gk && (!manual || p !== this.ctl) && p.stun <= 0).sort((a, b) => this.intercept(a).t - this.intercept(b).t)[0];
+    if (c) { this.ctl = c; this.swapT = manual ? 1.1 : .5; }
+  }
+  doPoke(p: Player) { if (p.poke >= 0 || p.pokeCd > 0 || p.stun > 0 || p.slide >= 0) return; p.poke = 0; p.pokeCd = .55; p.hit = false; const b = this.ball.p; if (d2(p.p, b) < 2) p.head = Math.atan2(b.x - p.p.x, b.z - p.p.z); }
+  doSlide(p: Player) {
+    if (p.slide >= 0 || p.stun > 0 || p.gk) return; const b = this.ball, h = this.human(p) && Math.hypot(this.stick.x, this.stick.z) > .3; let dx = h ? this.stick.x : Math.sin(p.head), dz = h ? this.stick.z : Math.cos(p.head);
+    const tx = b.p.x + b.v.x * .22 - p.p.x, tz = b.p.z + b.v.z * .22 - p.p.z, l = Math.hypot(tx, tz) || 1, dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    if (l < 4 && (dx * tx + dz * tz) / l > .3) { dx = tx / l; dz = tz / l; } p.slide = 0; p.hit = false; p.head = Math.atan2(dx, dz); p.v.set(dx * 9.2, 0, dz * 9.2); this.emit('slide', p.p);
+  }
+
+  // ---------- Vorhersage
+  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; o.set(clamp(b.p.x + b.v.x * s, -21, 21), 0, clamp(b.p.z + b.v.z * s, -13, 13)); return o; }
+  private tmp = new V3();
+  intercept(p: Player) {
+    const sp = 6.6 * (p.team ? this.level.speed : 1), y0 = this.ball.p.y, vy = this.ball.v.y;
+    for (let t = 0; t < 2.6; t += .08) { const y = y0 + vy * t - G / 2 * t * t; if (y > 1.1) continue; this.ballAt(t, this.tmp); if (d2(p.p, this.tmp) - .5 < sp * t) return { x: this.tmp.x, z: this.tmp.z, t }; }
+    this.ballAt(2.6, this.tmp); return { x: this.tmp.x, z: this.tmp.z, t: 2.6 + d2(p.p, this.tmp) / sp };
+  }
+  open(p: V, team: number) { let m = 9; for (const o of this.pl) if (o.team !== team && !o.gk) m = Math.min(m, d2(o.p, p)); return m; }
+  /** 0 = zugestellt, 1 = freie Passbahn */
+  lane(a: V, b: V, team: number) {
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1; let m = 1;
+    for (const o of this.pl) if (o.team !== team) { const u = ((o.p.x - a.x) * dx + (o.p.z - a.z) * dz) / (L * L); if (u < .02 || u > 1.08) continue; m = Math.min(m, Math.hypot(o.p.x - a.x - dx * u, o.p.z - a.z - dz * u) / (.55 + u * L * .13)); }
+    return clamp((m - .4) / .6, 0, 1);
+  }
+
+  // ---------- Pässe und Schüsse
+  pick(p: Player, dx: number, dz: number, thru = false) {
+    let best: Player | null = null, bs = -9; for (const m of this.pl) {
+      if (m.team !== p.team || m === p || m.stun > .3) continue; const x = m.p.x - p.p.x, z = m.p.z - p.p.z, d = Math.hypot(x, z), c = (x * dx + z * dz) / (d || 1);
+      const s = c * 2.4 - d * .035 + this.lane(p.p, m.p, p.team) * .35 + (thru ? x * this.side(p.team) * .03 : 0) - (m.gk ? .9 : 0) - (d < 2 ? .6 : 0); if (s > bs) { bs = s; best = m; }
+    } return best;
+  }
+  pass(p: Player, m: Player, kind: 'pass' | 'thru' | 'chip') {
+    const b = this.ball, s = this.side(p.team), at = new V3(); let t = .5, v0 = 10;
+    for (let i = 0; i < 3; i++) {
+      const lead = kind === 'pass' ? t * .85 : t * .5; at.set(m.p.x + m.v.x * lead, 0, m.p.z + m.v.z * lead);
+      if (kind === 'thru') { const room = Math.max(0, 15.2 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
+      at.x = clamp(at.x, -17.3, 17.3); at.z = clamp(at.z, -11, 11); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .62 + d * .042; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + 5 * d), 7.5, 17); t = d / (v0 * .82); }
+    }
+    const err = (rand() - .5) * (this.human(p) ? .03 : this.lv(p.team).aim * .7), a = Math.atan2(at.z - b.p.z, at.x - b.p.x) + err, d = d2(at, b.p);
+    if (kind === 'chip') { v0 = d / t * 1.04; b.v.set(Math.cos(a) * v0, G * t / 2 - b.p.y / t, Math.sin(a) * v0); } else b.v.set(Math.cos(a) * v0, .4, Math.sin(a) * v0);
+    b.curl = 0; if (p.gk) b.p.y = Math.min(b.p.y, .9); p.head = Math.atan2(b.v.x, b.v.z); this.owner = null; p.free = .4; p.hold = 0; this.last = p.team; this.target = m; this.targetT = 2.6; this.passer = p; m.run = kind === 'thru' ? 1.2 : 0; m.spot.copy(at);
+    this.stats.pass[p.team]++; this.emit('pass', b.p, { who: p, pow: v0 / 17, v: b.v.clone() }); if (p.team === 0 && !this.auto && !m.gk) { this.ctl = m; this.swapT = .8; }
+  }
+  shoot(p: Player, pow: number, tz: number | null = null) { p.kick = { t: 0, pow, tz, done: false }; this.emit('kick', undefined, { who: p, pow }); }
+  private strike(p: Player, pow: number, tz: number | null) {
+    const b = this.ball, side = this.side(p.team), hum = this.human(p), st = this.stick, has = hum && Math.hypot(st.x, st.z) > .2; let dx = has ? st.x : Math.sin(p.head), dz = has ? st.z : Math.cos(p.head); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const gx = side * PITCH.x - b.p.x, tgt = tz ?? clamp(b.p.z + dz / Math.max(.25, Math.abs(dx)) * Math.abs(gx) * .8, -PITCH.goalW * .82, PITCH.goalW * .82), az = tgt - b.p.z, al = Math.hypot(gx, az), dot = (dx * gx + dz * az) / al;
+    const help = tz !== null ? 1 : al < 24 ? smoothstep(dot, .3, .8) * .94 : .25 * smoothstep(dot, .8, 1); dx = lerp(dx, gx / al, help); dz = lerp(dz, az / al, help);
+    const a = Math.atan2(dz, dx) + (rand() - .5) * (hum ? lerp(.02, .11, pow * pow) : this.lv(p.team).aim * 1.3), s = lerp(14, 26, pow), t = al / s, aimY = pow < .82 ? lerp(.35, 1.65, pow / .82) : lerp(1.65, 3, (pow - .82) / .18);
+    b.v.set(Math.cos(a) * s, clamp((aimY - b.p.y) / t + 4.9 * t + s * t * .035, .6, 11), Math.sin(a) * s); b.curl = has ? clamp((st.z * Math.cos(a) - st.x * Math.sin(a)) * 1.2, -1, 1) * pow : 0;
+    this.owner = null; this.target = null; p.free = .4; this.last = p.team; this.stats.shot[p.team]++; this.shotT = 0; for (const g of this.pl) if (g.gk && g.team !== p.team) { g.react = 0; g.slip = rand() < this.lv(g.team).save ? 1 : .35; }
+    this.emit('pass', b.p, { pow: 1 + pow, v: b.v.clone() });
+  }
+
+  // ---------- KI
+  private teamPlan() {
+    const b = this.ball; for (const t of [0, 1]) {
+      let best: Player | null = null, bt = 99; for (const p of this.pl) if (p.team === t && p.stun <= .2) { if (p.gk && Math.abs(b.p.x + this.side(t) * PITCH.x) > 5.5) continue; const k = this.intercept(p).t + (p.gk ? .15 : 0) - (p === this.chaser[t] ? .12 : 0); if (k < bt) { bt = k; best = p; } } this.chaser[t] = best;
+    }
+    this.marks.clear(); const poss = this.owner?.team ?? this.target?.team ?? this.last, t = 1 - poss, gx = -this.side(t) * PITCH.x, carrier = this.owner ?? this.target;
+    const men = this.pl.filter(p => p.team === poss && !p.gk && p !== carrier).sort((a, c) => Math.abs(a.p.x - gx) - Math.abs(c.p.x - gx)), def = this.pl.filter(p => p.team === t && !p.gk && p !== this.chaser[t] && !this.human(p));
+    for (const m of men) { let k = -1, bd = 99; def.forEach((q, i) => { const d = d2(q.p, m.p); if (d < bd) { bd = d; k = i; } }); if (k >= 0) this.marks.set(def.splice(k, 1)[0], m); }
+  }
+  private go(p: Player, x: number, z: number, fast: boolean) { p.spot.set(x, 0, z); p.fast = fast; }
+  private think(p: Player) {
+    const b = this.ball, t = p.team, s = this.side(t), L = this.lv(t), poss = this.owner?.team ?? this.target?.team ?? this.last, own = new V3(-s * PITCH.x, 0, 0); p.thinkT = L.react * (.7 + rand() * .6);
+    if (this.owner === p) return this.withBall(p);
+    if (this.target === p || (!this.owner && this.chaser[t] === p)) { const i = this.intercept(p); p.thinkT = Math.min(p.thinkT, .09); return this.go(p, i.x, i.z, p.run > 0 || i.t > .35 || poss !== t); }
+    if (poss === t) { // Freilaufen: beste von mehreren Stellen
+      if (p.run > 0) return; const c = this.owner?.p ?? b.p, i = p.id % 4; let bs = -99, bx = 0, bz = 0; const base = [0, -3.5, 5, 3][i] + (this.owner?.gk ? 5.5 : 0), lane = i === 1 ? 0 : i === 2 ? -1 : 1;
+      for (let k = 0; k < 12; k++) {
+        const x = k ? clamp(c.x + s * (base + (rand() - .4) * 7), -15.5, 15.5) : p.spot.x, z = k ? clamp(lane * s * (rand() * 6.5 + 2.2) + (i === 1 ? (rand() - .5) * 9 : 0), -10, 10) : p.spot.z; this.tmp.set(x, 0, z); const q = this.tmp;
+        let v = Math.min(this.open(q, t), 4.5) * .5 + this.lane(c, q, t) * 2.4 + x * s * .07 - Math.abs(Math.hypot(x - c.x, z - c.z) - 7) * .24 - d2(p.p, q) * .1 + (k ? 0 : .35);
+        for (const m of this.pl) if (m.team === t && m !== p && d2(m.spot, q) < 4.5) v -= 1.3; if (x * s > 9) v += (1 - Math.abs(z) / 10) * .8; if (v > bs) { bs = v; bx = x; bz = z; }
+      }
+      p.call = !this.auto && t === 0 && this.owner && this.open(p.p, t) > 2.6 && this.lane(c, p.p, t) > .75 ? .7 : 0; return this.go(p, bx, bz, d2(p.p, this.tmp.set(bx, 0, bz)) > 3);
+    }
+    // Verteidigen
+    if (this.owner?.gk && this.chaser[t] === p) return this.go(p, b.p.x - s * 7, b.p.z * .5, false); // Abwurf: Abstand halten
+    const c = this.owner, danger = d2(b.p, own), mine = this.chaser[t] === p, alone = t === 0 && !this.auto;
+    const press = mine && (!alone || this.held.pass || d2(this.ctl.p, b.p) > 4 && danger < 10) || (alone && this.held.pass && this.chaser[0] === this.ctl && this.nearest(0, b.p, this.ctl) === p);
+    if (press && c) {
+      const o0 = c.ownT > .45, db = d2(p.p, b.p), gx = own.x - b.p.x, gz = own.z - b.p.z, gl = Math.hypot(gx, gz) || 1; p.thinkT = Math.min(p.thinkT, .12);
+      if (!c.gk && db < 1.35 && o0 && rand() < .04 + L.poke * .2) this.doPoke(p); else if (!c.gk && db > 1.3 && db < 2.4 && c.speed > 5 && rand() < L.slide * .12) this.doSlide(p);
+      const k = db > 2.2 ? 1.1 : .25; return this.go(p, b.p.x + b.v.x * .28 + gx / gl * k, b.p.z + b.v.z * .28 + gz / gl * k, db > 2.4 || c.speed > 5.4);
+    }
+    const m = this.marks.get(p); if (m) { const gx = own.x - m.p.x, gz = own.z * .5 - m.p.z, gl = Math.hypot(gx, gz) || 1, bx = b.p.x - m.p.x, bz = b.p.z - m.p.z, bl = Math.hypot(bx, bz) || 1; return this.go(p, m.p.x + m.v.x * .25 + gx / gl * 1.5 + bx / bl * 1.1, m.p.z + m.v.z * .25 + gz / gl * 1.5 + bz / bl * 1.1, d2(p.p, m.p) > 3.4); }
+    const k = Math.min(.5, 3.8 / Math.max(danger, 1)); this.go(p, lerp(b.p.x, own.x, k), lerp(b.p.z, 0, k), d2(p.p, b.p) > 6);
+  }
+  private nearest(t: number, q: V, not?: Player) { let r: Player | null = null, m = 99; for (const p of this.pl) if (p.team === t && !p.gk && p !== not && d2(p.p, q) < m) { m = d2(p.p, q); r = p; } return r; }
+  private withBall(p: Player) {
+    const t = p.team, s = this.side(t), L = this.lv(t), dg = Math.hypot(s * PITCH.x - p.p.x, p.p.z), pr = this.open(p.p, t); p.thinkT = Math.min(p.thinkT, .16);
+    if (p.kick) return; const mates = this.pl.filter(m => m.team === t && m !== p && !m.gk && m.stun <= 0);
+    if (p.gk) { if (p.hold < 1.1) return; let b = mates[0], bs = -9; for (const m of mates) { const v = this.open(m.p, t) * .5 + this.lane(p.p, m.p, t) * 3 - d2(m.p, p.p) * .05; if (v > bs) { bs = v; b = m; } } return this.pass(p, b, this.lane(p.p, b.p, t) > .6 ? 'pass' : 'chip'); }
+    const goal = this.pl[(1 - t) * 4], front = (s * PITCH.x - p.p.x) * s > .8 && Math.abs(p.p.z) / Math.max(1, (s * PITCH.x - p.p.x) * s) < 1.5;
+    if (p.ownT > .22 && front && dg < 12.5) { const tz = (goal.p.z > p.p.z * .25 ? -1 : 1) * 1.55, g = new V3(s * PITCH.x, 0, tz); let blk = 1; for (const o of this.pl) if (o.team !== t && !o.gk) { const u = clamp(((o.p.x - p.p.x) * (g.x - p.p.x) + (o.p.z - p.p.z) * (g.z - p.p.z)) / (dg * dg), 0, 1); blk = Math.min(blk, Math.hypot(o.p.x - lerp(p.p.x, g.x, u), o.p.z - lerp(p.p.z, g.z, u)) / .8); } if (rand() < smoothstep(13 - dg, 0, 7) * .5 * blk + (dg < 5.5 ? .45 : 0)) return this.shoot(p, clamp(.3 + dg * .035 + rand() * .2, .3, .8), tz); }
+    if (p.ownT > .35) { let b: Player | null = null, bs = 0; for (const m of mates) { const d = d2(m.p, p.p); if (d < 2.5) continue; const v = this.lane(p.p, m.p, t) * 2 + Math.min(4, this.open(m.p, t)) * .45 + (m.p.x - p.p.x) * s * .13 - d * .04; if (v > bs) { bs = v; b = m; } }
+      if (b && this.lane(p.p, b.p, t) > .35 && rand() < (pr < 1.7 ? .5 : pr < 3 ? .16 : .035) * smoothstep(bs, 1.2, 3.4)) { const run = (b.p.x * s) < 9 && this.open(this.tmp.set(b.p.x + s * 4, 0, b.p.z), t) > 3; return this.pass(p, b, run && rand() < .4 ? 'thru' : 'pass'); } }
+    let bs = -99, bx = s, bz = 0; const ga = Math.atan2(-p.p.z, s * (PITCH.x - 1.5) - p.p.x); for (let i = -4; i <= 4; i++) { const a = ga + i * .42, x = Math.cos(a), z = Math.sin(a); this.tmp.set(p.p.x + x * 2.4, 0, p.p.z + z * 2.4); let v = Math.cos(i * .42) * 1.7 + Math.min(3, this.open(this.tmp, t)) * .85 + (x * Math.sin(p.head) + z * Math.cos(p.head)) * .5; if (Math.abs(this.tmp.z) > 11.5 || Math.abs(this.tmp.x) > 17.5) v -= 3; if (v > bs) { bs = v; bx = x; bz = z; } }
+    this.go(p, p.p.x + bx * 4, p.p.z + bz * 4, pr > 2.6 && dg > 7);
+  }
+  private keeper(p: Player, dt: number) {
+    const b = this.ball, s = this.side(p.team), gx = -s * PITCH.x, L = this.lv(p.team); if (this.owner === p) { p.hold += dt; this.steer(p, gx + s * 2.4, p.p.z * .8, false); if (p.hold > 1.1 && (p.p.x - gx) * s > 1.2 && p.diveT < 0) this.withBall(p); return; }
+    const away = (b.p.x - p.p.x) * s, vx = -b.v.x * s; // Ball kommt aufs Tor zu?
+    if (!this.owner && vx > 5.5 && away > -.1 && b.in === 0) {
+      const tt = away / vx, zc = b.p.z + b.v.z * tt + b.curl * b.v.x * vx * .21 * tt * tt, yc = b.p.y + b.v.y * tt - G / 2 * tt * tt; p.react += dt;
+      if (tt < 1.2 && Math.abs(zc) < 2.9 && p.react > L.gkReact) {
+        const need = zc - p.p.z; if (p.diveT < 0 && Math.abs(need) > .45 && tt < Math.abs(need) / 5 + .1) { p.diveT = 0; p.dive = Math.sign(need); p.diveV = clamp((Math.abs(need) - .55) / Math.max(tt, .12), 1.2, 6.4 * lerp(.75, 1, L.save)); p.diveY = clamp(yc, .15, 1.5); p.head = s * Math.PI / 2; }
+        p.want.x = 0; p.want.z = clamp(need * 5, -1, 1); p.want.sprint = true; return;
+      }
+    } else p.react = 0;
+    const d = Math.hypot(b.p.x - gx, b.p.z), c = this.owner, rush = c && c.team !== p.team && d < 6.5 && this.open(c.p, c.team) > 1.3;
+    if (!c && this.chaser[p.team] === p && !this.target) { const i = this.intercept(p); return this.steer(p, i.x, i.z, true); }
+    const out = rush ? Math.min(3.4, d - .8) : clamp(d * .11, .5, 1.9), dx = b.p.x - gx, dz = b.p.z; this.steer(p, gx + dx / (d || 1) * out, clamp(dz / (d || 1) * out * 1.15, -1.8, 1.8), !!rush || d < 9);
+  }
+  private steer(p: Player, x: number, z: number, sprint: boolean) { const dx = x - p.p.x, dz = z - p.p.z, d = Math.hypot(dx, dz), k = d < .12 ? 0 : Math.min(1, d / .8) / d; p.want.x = dx * k; p.want.z = dz * k; p.want.sprint = sprint && d > .8; }
+
+  // ---------- Simulation
+  step(dt: number) {
+    const b = this.ball, live = this.mode === 'play'; b.prev.copy(b.p); this.freeze -= dt; this.shotT += dt; this.swapT -= dt; if (live && !this.golden) { const o = this.time; this.time -= dt; if (this.time <= 0 && o > 0) { this.time = 0; if (this.score[0] === this.score[1]) { this.golden = true; this.emit('golden'); } else { this.mode = 'end'; this.modeT = 0; this.emit('end'); } } }
+    if ((this.teamT -= dt) <= 0) { this.teamT = .1; this.teamPlan(); }
+    if (this.target && (this.targetT -= dt) <= 0) this.target = null;
+    if (live && !this.auto) { // automatisch zum sinnvollsten Mitspieler wechseln
+      if (this.owner?.team === 0 && !this.owner.gk) this.ctl = this.owner; else if (this.swapT <= 0 && this.target?.team !== 0 && !this.held.dash) { const c = this.chaser[0]; if (c && !c.gk && c !== this.ctl && d2(c.p, b.p) + 2.2 < d2(this.ctl.p, b.p)) { this.ctl = c; this.swapT = .7; } }
+      if (this.buf && (this.buf.t -= dt) <= 0) this.buf = null;
+    }
+    for (const p of this.pl) this.move(p, dt, live);
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const a = this.pl[i], c = this.pl[j], dx = c.p.x - a.p.x, dz = c.p.z - a.p.z, d = Math.hypot(dx, dz); if (d < .62 && d > 1e-4) { const k = (.62 - d) / d * .5; a.p.x -= dx * k; a.p.z -= dz * k; c.p.x += dx * k; c.p.z += dz * k; } }
+    if (live) { this.possess(dt); this.tackles(dt); }
+    for (const p of this.pl) if (p.kick) { const k = p.kick; k.t += dt; if (!k.done && k.t >= .11) { k.done = true; if (live && this.owner === p) this.strike(p, k.pow, k.tz); } if (k.t > .32) p.kick = null; }
+    if (live && this.buf && this.owner && !this.owner.kick && this.owner.team === 0) { const o = this.owner, k = this.buf; if (o === this.ctl && !o.gk) { this.buf = null; if (k.b === 'shoot') this.shoot(o, k.pow); else { const m = this.aim(o, k.b === 'thru'); if (m) this.pass(o, m, k.b); } } else if (o.gk && k.b !== 'shoot' && o.hold > .25) { this.buf = null; const m = this.aim(o); if (m) this.pass(o, m, k.b === 'thru' ? 'pass' : k.b); } }
+    this.physics(dt);
+  }
+  aim(p: Player, thru = false) { const l = Math.hypot(this.stick.x, this.stick.z); return this.pick(p, l > .2 ? this.stick.x / l : Math.sin(p.head), l > .2 ? this.stick.z / l : Math.cos(p.head), thru); }
+
+  private move(p: Player, dt: number, live: boolean) {
+    p.prev.copy(p.p); p.free -= dt; p.dashCd -= dt; p.dash -= dt; p.pokeCd -= dt; p.call -= dt; p.run -= dt; p.stun = Math.max(0, p.stun - dt); p.fall = Math.max(0, p.fall - dt); const w = p.want, b = this.ball;
+    if (!live) { w.x = w.z = 0; } else if (this.human(p)) {
+      w.x = this.stick.x; w.z = this.stick.z; w.sprint = this.held.dash;
+      if (this.target === p && !this.owner) { const i = this.intercept(p), dx = i.x - p.p.x, dz = i.z - p.p.z, d = Math.hypot(dx, dz), k = Math.min(1, d / .6) / (d || 1); w.x = dx * k * .85 + w.x * .25; w.z = dz * k * .85 + w.z * .25; w.sprint ||= d > 2.5; } // dem Pass entgegen
+    } else if (p.gk) this.keeper(p, dt); else { if ((p.thinkT -= dt) <= 0) this.think(p); this.steer(p, p.spot.x, p.spot.z, p.fast); }
+    if (this.freeze > 0 && this.owner !== p) { w.x = w.z = 0; }
+    let ix = w.x, iz = w.z; if (p.stun > 0) ix = iz = 0; const il = Math.hypot(ix, iz), own = this.owner === p, f = p.team === 1 ? this.level.speed : this.human(p) ? 1 : .96;
+    if (p.slide >= 0) { p.slide += dt; p.v.multiplyScalar(Math.exp(-dt * (p.slide < .3 ? 1.2 : 6))); if (p.slide > .5) { p.slide = -1; p.stun = p.hit ? .16 : .42; } p.accX = p.accZ = 0; }
+    else if (p.diveT >= 0) { p.diveT += dt; const k = p.diveT < .42 ? 1 : Math.exp(-dt * 9); p.v.x *= Math.exp(-dt * 8); p.v.z = p.diveT < .42 ? p.dive * p.diveV : p.v.z * k; if (p.diveT > .95) { p.diveT = -1; p.dive = 0; } }
+    else {
+      const spr = w.sprint && p.stam > .02 && !p.gk; p.stam = clamp(p.stam + (spr && il > .3 ? -dt / (this.human(p) ? 5 : 7) : dt / 4), 0, 1);
+      let top = (spr ? 7.9 : 5.5) * f * (own ? .93 : 1); if (p.gk) top = w.sprint ? 5.6 : 4; if (p.charge > 0) top *= .84; if (p.kick) top *= .65; if (p.dash > 0) top = 10.3; if (p.poke >= 0) top *= .8;
+      const tx = ix * top - p.v.x, tz = iz * top - p.v.z, tl = Math.hypot(tx, tz), acc = (il > .1 ? lerp(38, 23, clamp(p.speed / 8, 0, 1)) : 20) * (p.dash > 0 ? 2.4 : 1), k = Math.min(1, acc * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt, dt * 14);
+      if (own && p.gk) p.head += wrap(this.side(p.team) * Math.PI / 2 - p.head) * Math.min(1, dt * 8);
+      const face = p.gk && !own || (!own && !this.human(p) && p.speed < 3); let h = p.head; if (face) h = Math.atan2(b.p.x - p.p.x, b.p.z - p.p.z); else if (p.speed > .5 && !(p.gk && own)) h = Math.atan2(p.v.x, p.v.z); if (p.poke < 0 && p.stun <= 0) p.head += wrap(h - p.head) * Math.min(1, dt * (face ? 8 : 15));
+    }
+    p.p.x = clamp(p.p.x + p.v.x * dt, -20.5, 20.5); p.p.z = clamp(p.p.z + p.v.z * dt, -13, 13);
+    for (const s of [-1, 1]) for (const z of [-PITCH.goalW, PITCH.goalW]) { const dx = p.p.x - s * PITCH.x, dz = p.p.z - z, d = Math.hypot(dx, dz); if (d < .3) { p.p.x += dx / d * (.3 - d); p.p.z += dz / d * (.3 - d); } }
+    if (Math.abs(p.p.x) > PITCH.x && Math.abs(p.p.z) < 2.5 && Math.abs(p.prev.z) >= 2.5) p.p.z = Math.sign(p.prev.z) * 2.5; // am Tor vorbei statt hindurch
+    if (Math.abs(p.p.x) > PITCH.x - .1 && Math.abs(p.p.z) < 2.5 || p.gk && Math.abs(p.p.x) > PITCH.x - .35) p.p.x = Math.sign(p.p.x) * (PITCH.x - (p.gk ? .35 : .1)); // nicht ins Netz laufen
+  }
+
+  private gain(p: Player) {
+    const b = this.ball; if (this.target && this.passer?.team === p.team && this.passer !== p) this.stats.ok[p.team]++;
+    this.owner = p; this.target = null; this.passer = null; this.last = p.team; p.ownT = 0; p.had = false; p.hold = 0; p.thinkT = Math.min(p.thinkT, .1); b.curl = 0; b.v.multiplyScalar(.25); p.run = 0; this.emit('touch', b.p);
+  }
+  private possess(dt: number) {
+    const b = this.ball, o = this.owner; if (b.in) { this.owner = null; return; }
+    if (o) {
+      o.ownT += dt; const rx = b.p.x - o.p.x, rz = b.p.z - o.p.z, dist = Math.hypot(rx, rz);
+      if (o.gk) { const a = Math.exp(-dt * 20), fx = Math.sin(o.head), fz = Math.cos(o.head); b.p.x = lerp(o.p.x + fx * .3, b.p.x, a); b.p.z = lerp(o.p.z + fz * .3, b.p.z, a); b.p.y = lerp(o.diveT >= 0 ? .4 : 1.02, b.p.y, a); b.v.set(0, 0, 0); return; }
+      if (dist > 2 || o.stun > 0 || b.p.y > 1.2) { this.owner = null; o.free = Math.max(o.free, .15); return; }
+      const il = Math.hypot(o.want.x, o.want.z), sp = o.speed; if (o.kick) { const a = 1 - Math.exp(-dt * 22); b.p.x = lerp(b.p.x, o.p.x + Math.sin(o.head) * .5, a); b.p.z = lerp(b.p.z, o.p.z + Math.cos(o.head) * .5, a); b.v.x = o.v.x; b.v.z = o.v.z; return; }
+      const dirA = il > .15 ? Math.atan2(o.want.x, o.want.z) : o.head, fast = clamp((sp - 5) / 3, 0, 1); if (!o.had) { o.had = true; o.leadA = Math.atan2(rx, rz); o.touch = .5; }
+      const da = wrap(dirA - o.leadA); o.leadA += clamp(da, -dt * 15, dt * 15); o.touch += dt / lerp(.36, .5, fast); if (o.touch >= 1) { o.touch = 0; if (sp > 2) this.emit('step', b.p, { pow: fast }); }
+      const lead = lerp(.4, .5 + lerp(.24, .7, fast) * 4 * o.touch * (1 - o.touch) * Math.max(0, Math.cos(da)), clamp(sp / 3, 0, 1)), wx = o.p.x + Math.sin(o.leadA) * lead - b.p.x, wz = o.p.z + Math.cos(o.leadA) * lead - b.p.z, q = 1 - Math.exp(-dt * 26);
+      b.v.x = lerp(b.v.x, o.v.x + clamp(wx * 16, -9, 9), q); b.v.z = lerp(b.v.z, o.v.z + clamp(wz * 16, -9, 9), q); return;
+    }
+    let best: Player | null = null, bd = 9; const sp = b.v.length();
+    for (const p of this.pl) {
+      if (p.free > 0 || p.stun > 0 || p.slide >= 0) continue; const d = d2(p.p, b.p);
+      if (p.gk && p.team !== this.last || p.gk && this.shotT < 1.5) { if (this.save(p, d, sp)) return; continue; }
+      const r = p === this.target ? .95 : sp > 15 ? .42 : .62; if (d < r && b.p.y < (p === this.target ? 1.5 : 1.2) && d < bd) { bd = d; best = p; }
+    }
+    if (!best) return;
+    if (sp > 15 && best !== this.target) { this.n.set(b.p.x - best.p.x, 0, b.p.z - best.p.z).normalize(); b.v.multiplyScalar(.3).addScaledVector(this.n, 3); b.v.y = 2 + rand() * 2; best.free = .25; this.target = null; this.last = best.team; this.emit('bounce', b.p, { pow: 6 }); return; }
+    this.gain(best);
+  }
+  private save(p: Player, d: number, sp: number) {
+    const b = this.ball; let near = d < .55 * lerp(.7, 1, p.slip) && b.p.y < 1.85; if (p.diveT >= 0) { const u = clamp((b.p.z - p.p.z) * p.dive, -.2, 1.15), dz = b.p.z - p.p.z - p.dive * u, dx = b.p.x - p.p.x, y = p.diveY * Math.sin(clamp(p.diveT / .5, 0, 1) * Math.PI * .5 + .3); near ||= Math.hypot(dx * .8, dz, b.p.y - y) < .52 * p.slip; }
+    if (!near) return false; const shot = this.shotT < 1.6 && sp > 7; if (shot) { this.stats.save[p.team]++; this.emit('save', b.p, { who: p }); }
+    if (sp < 13 || rand() < .4) { this.gain(p); return true; }
+    const s = this.side(p.team); b.v.set(s * (2 + rand() * 4), 1.5 + rand() * 2.5, (Math.sign(b.p.z - p.p.z) || 1) * (4 + rand() * 4)); p.free = .5; this.last = p.team; this.target = null; this.shotT = 9; b.curl = 0; return true;
+  }
+  private tackles(dt: number) {
+    const b = this.ball, o = this.owner;
+    for (const p of this.pl) {
+      const d = d2(p.p, b.p), foe = o && o.team !== p.team && !o.gk;
+      if (p.poke >= 0) { p.poke += dt; if (!p.hit && p.poke > .07 && p.poke < .2 && d < 1.15) { p.hit = true; if (foe && o) { // je weiter der Ball vom Fuß, desto leichter
+          const gap = d2(o.p, b.p), ch = (this.human(p) ? .62 : this.lv(p.team).poke) + (gap - .5) * .7 - (o.dash > 0 ? .35 : 0); if (rand() < ch) this.win(p, o, 3.4, .22); else { p.stun = .3; } } else if (!o) { b.v.set(Math.sin(p.head) * 6, .5, Math.cos(p.head) * 6); this.last = p.team; this.target = null; } }
+        if (p.poke > .26) p.poke = -1; }
+      if (p.slide >= 0 && !p.hit && p.slide < .42 && b.p.y < .7) { const x = p.p.x + Math.sin(p.head) * .45, z = p.p.z + Math.cos(p.head) * .45; if (Math.hypot(b.p.x - x, b.p.z - z) < .72 && !(o && o.gk)) { p.hit = true; if (foe && o) { this.win(p, o, 6.5, .75); o.fall = .75; } else if (!o) { b.v.set(Math.sin(p.head) * 9, .8, Math.cos(p.head) * 9); this.last = p.team; this.target = null; } } }
+      if (foe && o && this.owner === o) { if (p.gk && d < .8 && rand() < dt * 7) { this.stats.tackle[p.team]++; o.stun = .3; this.gain(p); this.emit('save', b.p, { who: p }); return; } if (!p.gk && d < .42 && p.stun <= 0 && p.free <= 0 && o.dash <= 0 && o.ownT > .35 && rand() < dt * 1.5) this.win(p, o, 1.6, .15); }
+    }
+  }
+  private win(p: Player, o: Player, v: number, stun: number) { const b = this.ball; this.stats.tackle[p.team]++; this.owner = null; this.target = null; this.last = p.team; o.free = .45 + stun; o.stun = stun; o.kick = null; p.free = .02; const a = p.head + (rand() - .5) * .9; b.v.set(Math.sin(a) * v + p.v.x * .4, .7, Math.cos(a) * v + p.v.z * .4); this.emit('tackle', b.p, { pow: v / 6 }); }
+
+  private physics(dt: number) {
+    const b = this.ball, n = this.n, held = this.owner?.gk; if (held) { for (const g of this.goals) g.step(dt); return; }
+    const air = b.p.y > BALL_R + .01, s = b.v.length(); b.v.multiplyScalar(1 - Math.min(.5, .0075 * s * dt)); b.v.y -= G * dt;
+    if (Math.abs(b.curl) > .01) { const h = Math.hypot(b.v.x, b.v.z); if (h > 1) { const cx = -b.v.z / h, cz = b.v.x / h, f = b.curl * h * .42 * dt; b.v.x += cx * f; b.v.z += cz * f; } b.curl *= Math.exp(-dt * .9); }
+    b.p.addScaledVector(b.v, dt);
+    if (b.p.y < BALL_R) { b.p.y = BALL_R; if (b.v.y < -1.1) { this.emit('bounce', b.p, { pow: -b.v.y }); b.v.y *= -.56; b.v.x *= .86; b.v.z *= .86; b.curl *= .4; } else b.v.y = 0; }
+    if (!air) { const h = Math.hypot(b.v.x, b.v.z), f = Math.max(0, 1 - (1.7 + h * .1) * dt / Math.max(h, .01)); b.v.x *= f; b.v.z *= f; }
+    for (const g of this.goals) {
+      const gx = g.side * PITCH.x, rr = BALL_R + .055, hit = (dx: number, dy: number, dz: number) => { const d = Math.hypot(dx, dy, dz); if (d < rr && d > 1e-5) { n.set(dx / d, dy / d, dz / d); b.p.addScaledVector(n, rr - d); const vn = b.v.dot(n); if (vn < 0) { b.v.addScaledVector(n, -vn * 1.62); if (vn < -3) this.emit('post', b.p); } } };
+      for (const z of [-PITCH.goalW, PITCH.goalW]) if (b.p.y < PITCH.goalH) hit(b.p.x - gx, 0, b.p.z - z); if (Math.abs(b.p.z) < PITCH.goalW) hit(b.p.x - gx, b.p.y - PITCH.goalH, 0);
+      const out = b.p.x * g.side - PITCH.x, po = b.prev.x * g.side - PITCH.x, dep = g.depth(b.p);
+      if (b.in === 0 && po <= BALL_R && out > BALL_R && Math.abs(b.p.z) < PITCH.goalW && b.p.y < PITCH.goalH) { b.in = g.side; this.owner = null; if (this.mode === 'play') { this.mode = 'net'; this.modeT = 0; this.goalSide = g.side; this.scorer = g.side > 0 ? 0 : 1; this.score[this.scorer]++; } }
+      if (b.in === g.side) {
+        if (dep > -BALL_R) { g.normal(n); const q = dep + BALL_R, vn = b.v.dot(n), f = q * 105 + vn * 5; b.v.addScaledVector(n, -Math.max(0, f) * dt); const tan = Math.exp(-dt * 7), nn = b.v.dot(n); b.v.multiplyScalar(tan).addScaledVector(n, nn * (1 - tan)); g.push(b.p, q + .02); if (vn > 6 && !this.netSnd) { this.netSnd = true; this.emit('net', b.p); } } else this.netSnd = false;
+        if (Math.abs(b.p.z) > PITCH.goalW - BALL_R) { b.p.z = Math.sign(b.p.z) * (PITCH.goalW - BALL_R); b.v.z *= -.2; } if (out < .3 && b.v.x * g.side < 0) b.v.x *= .8; if (out < .25) { b.p.x = g.side * (PITCH.x + .25); b.v.x = 0; }
+      } else if (out > BALL_R && Math.abs(b.p.z) < PITCH.goalW + BALL_R && dep < BALL_R) { // von außen ans Netz
+        if (Math.abs(b.prev.z) >= PITCH.goalW) { b.p.z = Math.sign(b.prev.z) * (PITCH.goalW + BALL_R + .01); b.v.z *= -.3; } else if (g.depth(b.prev) > 0) { g.normal(n); const vn = b.v.dot(n); if (vn < 0) b.v.addScaledVector(n, -vn * 1.25); b.p.addScaledVector(n, BALL_R - dep); }
+      }
+      g.step(dt);
+    }
+    if (!b.in && !this.owner && Math.abs(b.p.x) > PITCH.x && Math.abs(b.p.z) < 3) b.v.z += (Math.sign(b.p.z) || 1) * 9 * dt; // hinter dem Tor rollt der Ball seitlich heraus
+    if (!b.in) { if (Math.abs(b.p.x) > 20.6) { b.p.x = Math.sign(b.p.x) * 20.6; b.v.x *= -.5; } if (Math.abs(b.p.z) > 12.9) { b.p.z = Math.sign(b.p.z) * 12.9; b.v.z *= -.5; } } // Hecke statt Aus
+  }
+  /** Ablauf nach Toren; dt = echte Zeit */
+  flow(dt: number) {
+    if (this.mode === 'play') return; this.modeT += dt;
+    if (this.mode === 'net' && this.modeT > 1.7) { this.mode = 'banner'; this.modeT = 0; this.emit('goal'); }
+    else if (this.mode === 'banner' && this.modeT > 2.3) { if (this.golden) { this.mode = 'end'; this.modeT = 0; this.emit('end'); } else this.kickoff(1 - this.scorer); }
+  }
+}

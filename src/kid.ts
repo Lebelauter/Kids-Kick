@@ -128,7 +128,7 @@ const X = new THREE.Vector3(1, 0, 0);
 const lerp = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 
 export class Kid {
-  root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; t = Math.random() * 9;
+  root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; sad = 0; slide = 0; dive = 0; diveY = 0; hold = 0; fall = 0; private S = 0; private D = 0; private Hh = 0; private Fl = 0; t = Math.random() * 9;
   lean = V(); footDown = false; private run = 0;
   private restLocal: THREE.Vector3[] = [];
   constructor(look: Look) {
@@ -160,10 +160,16 @@ export class Kid {
     const ph = this.phase * Math.PI * 2, c = this.cheer;
     const hop = c * Math.abs(Math.sin(B0 * 9)) * .24;
 
+    // Grätsche, Hechtsprung, Ball halten, Sturz: weich eingeblendet
+    const ez = (a: number, t: number, s: number) => lerp(a, t, 1 - Math.exp(-dt * s));
+    this.S = ez(this.S, this.slide, this.slide ? 26 : 9); this.D = ez(this.D, this.dive, this.dive ? 20 : 8); this.Hh = ez(this.Hh, this.hold, 14); this.Fl = ez(this.Fl, this.fall, this.fall ? 20 : 7);
+    const S = this.S, D = this.D, aD = Math.abs(D), Hh = this.Hh, Fl = this.Fl, low = Math.max(S, Fl);
     // Becken
     const bob = Math.cos(ph * 2 + .6) * .028 * r * (.5 + sp);
     b[0].position.set(0, .70 - .035 * r - .03 * sp + bob - .012 * (1 - r) - .05 * K + hop, 0);
     b[0].rotation.set(.1 * r + .1 * sp + this.lean.z * .6 - .22 * K * kp, Math.cos(ph) * .2 * r + K * kd * lerp(.55, -.5, kp), -this.lean.x + Math.sin(ph) * .03 * r, 'YXZ');
+    b[0].position.y = lerp(lerp(b[0].position.y, .17, low), .3 + this.diveY, aD);
+    b[0].rotation.x = lerp(lerp(b[0].rotation.x, -.75, S), .9, Fl * (1 - S)); b[0].rotation.y = lerp(b[0].rotation.y, .35, S); b[0].rotation.z = lerp(b[0].rotation.z, -Math.sign(D) * 1.42, aD);
     // Oberkörper dreht gegen
     const br = Math.sin(B0 * 2.1) * .02 * (1 - r);
     b[1].rotation.set(.06 * r + .1 * sp + br + this.lean.z * .3 + .12 * K, -Math.cos(ph) * .2 * r - K * kd * lerp(.35, -.3, kp), this.lean.x * .35);
@@ -177,6 +183,9 @@ export class Kid {
       const kx = s === kd ? lerp(-.7, .9, kp) : lerp(.9, -.9, kp);
       x = lerp(x, kx, K); z = lerp(z, s * 1.05, K); e = lerp(e, -.45, K);
       x = lerp(x, -.15, c); z = lerp(z, s * (2.55 + Math.sin(B0 * 13 + s) * .18), c); e = lerp(e, -.35, c);
+      x = lerp(x, s < 0 ? .9 : -.3, S); z = lerp(z, s * (s < 0 ? .55 : 1.1), S); e = lerp(e, -.2, S);
+      x = lerp(x, -1.5, Fl * (1 - S)); z = lerp(z, s * .35, Fl * (1 - S)); x = lerp(x, -.25, aD); z = lerp(z, s * 2.85, aD); e = lerp(e, -.1, Math.max(aD, Fl));
+      x = lerp(x, -.72, Hh); z = lerp(z, -s * .1, Hh); e = lerp(e, -.95, Hh); x = lerp(x, -2.3, this.sad); z = lerp(z, s * .5, this.sad); e = lerp(e, -2.1, this.sad);
       A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0);
     }
     // Beine
@@ -192,6 +201,9 @@ export class Kid {
         tgt.lerp(V().set(s * .07 - kp * s * .1, ky, kz), K); pit = lerp(pit, .7, K);
       } else if (K > 0) tgt.lerp(V().set(s * .09, .07, .1 - kp * .15), K * .8);
       tgt.y += hop * .9; if (c > 0) pit = lerp(pit, clamp(hop * 5, 0, .8), c);
+      if (S > .01) { tgt.lerp(s === 1 ? V().set(.06, .12, .6) : V().set(-.16, .08, .26), S); pit = lerp(pit, s === 1 ? -.7 : .5, S); }
+      if (Fl > .01) { tgt.lerp(V().set(s * .12, .12, -.5), Fl * (1 - S)); pit = lerp(pit, 1.4, Fl); }
+      if (aD > .01) { const q = Q().setFromEuler(b[0].rotation), t2 = V().set(s * .1, -.52 + (s === Math.sign(D) ? .16 : 0), -.12).applyQuaternion(q).add(b[0].position); tgt.lerp(t2, aD); }
       this.leg(s, tgt, pit);
     }
   }
@@ -202,7 +214,7 @@ export class Kid {
   private leg(s: number, tgt: THREE.Vector3, pitch: number) {
     const hip = this.bones[0], T = this.bones[s < 0 ? 9 : 12], S = this.bones[s < 0 ? 10 : 13], F = this.bones[s < 0 ? 11 : 14];
     const hq = Q().setFromEuler(hip.rotation), o = this.restLocal[s < 0 ? 9 : 12].clone().applyQuaternion(hq).add(hip.position);
-    const yaw = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), hip.rotation.y * .4), pole = V().set(s * .08, 0, 1).applyQuaternion(yaw);
+    const aD = Math.abs(this.D), yaw = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), hip.rotation.y * .4).slerp(hq, aD), pole = V().set(s * .08, 0, 1).applyQuaternion(yaw);
     const d = tgt.clone().sub(o), L = clamp(d.length(), .12, .597), u = d.normalize(), a = Math.acos(L / .6);
     const f = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
     const td = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a)), sd = u.clone().multiplyScalar(L).addScaledVector(td, -.3).normalize();
