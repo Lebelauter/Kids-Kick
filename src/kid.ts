@@ -1,0 +1,214 @@
+// Kinderfigur: Mesh, Skelett und Animation komplett aus Code (Beine per IK, damit nichts rutscht).
+import * as THREE from 'three';
+import { paint, flatShadow } from './paint';
+
+const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, armR: 7, foreR: 8, thighL: 9, shinL: 10, footL: 11, thighR: 12, shinR: 13, footR: 14 };
+const JOINT: [number, number, number, number][] = [ // Elternteil, Position in Modellkoordinaten
+  [-1, 0, .70, 0], [0, 0, .80, 0], [1, 0, .95, 0], [2, 0, 1.11, 0], [3, 0, 1.17, .005],
+  [2, -.158, 1.055, 0], [5, -.172, .87, 0], [2, .158, 1.055, 0], [7, .172, .87, 0],
+  [0, -.072, .67, 0], [9, -.072, .37, 0], [10, -.072, .07, 0], [0, .072, .67, 0], [12, .072, .37, 0], [13, .072, .07, 0],
+];
+type W = [number, number][]; type RGB = [number, number, number];
+interface Ring { p: [number, number, number]; r: number; rz?: number; w: W; c: RGB }
+export const hex = (h: string): RGB => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+
+export class Builder {
+  pos: number[] = []; col: number[] = []; si: number[] = []; sw: number[] = []; idx: number[] = [];
+  vert(x: number, y: number, z: number, c: RGB, w: W) {
+    this.pos.push(x, y, z); this.col.push(...c);
+    for (let i = 0; i < 4; i++) { this.si.push(w[i]?.[0] ?? 0); this.sw.push(w[i]?.[1] ?? 0); }
+    return this.pos.length / 3 - 1;
+  }
+  tube(rings: Ring[], seg = 12) {
+    const s = this.pos.length / 3;
+    for (const r of rings) for (let i = 0; i < seg; i++) {
+      const a = i / seg * Math.PI * 2;
+      this.vert(r.p[0] + Math.cos(a) * r.r, r.p[1], r.p[2] + Math.sin(a) * (r.rz ?? r.r), r.c, r.w);
+    }
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < seg; i++) {
+      const a = s + j * seg + i, b = s + j * seg + (i + 1) % seg;
+      if (rings[j].p[1] >= rings[j + 1].p[1]) this.idx.push(a, b, a + seg, b, b + seg, a + seg);
+      else this.idx.push(a, a + seg, b, b, a + seg, b + seg);
+    }
+  }
+  blob(c: [number, number, number], r: [number, number, number], bone: number, col: RGB, fn?: (v: THREE.Vector3) => void, nu = 14, nv = 10) {
+    const s = this.pos.length / 3, v = new THREE.Vector3();
+    for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) {
+      const t = j / nv * Math.PI, a = i / nu * Math.PI * 2;
+      v.set(Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a)); fn?.(v);
+      this.vert(c[0] + v.x * r[0], c[1] + v.y * r[1], c[2] + v.z * r[2], col, [[bone, 1]]);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = s + j * nu + i, b = s + j * nu + (i + 1) % nu; this.idx.push(a, b, a + nu, b, b + nu, a + nu);
+    }
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+    g.setIndex(this.idx); g.computeVertexNormals(); return g;
+  }
+}
+
+export interface Look { skin: string; hair: string; style: 'wild' | 'zopf' | 'afro' | 'bob'; shirt: string; trim: string; shorts: string; socks: string; shoes: string }
+
+function body(l: Look) {
+  const g = new Builder(), sk = hex(l.skin), sh = hex(l.shirt), tr = hex(l.trim), so = hex(l.shorts), sc = hex(l.socks), hs = hex(l.shoes), ha = hex(l.hair);
+  const dark = (c: RGB, f: number): RGB => [c[0] * f, c[1] * f, c[2] * f];
+  const H: W = [[B.hips, 1]], S: W = [[B.spine, 1]], C: W = [[B.chest, 1]], N: W = [[B.neck, 1]];
+  // Trikot, unten locker
+  g.tube([
+    { p: [0, 1.135, 0], r: .046, rz: .044, w: C, c: tr }, { p: [0, 1.118, 0], r: .066, rz: .056, w: C, c: tr }, { p: [0, 1.10, -.002], r: .118, rz: .072, w: C, c: sh },
+    { p: [0, 1.06, -.004], r: .152, rz: .086, w: C, c: sh }, { p: [0, .97, 0], r: .15, rz: .096, w: C, c: sh }, { p: [0, .87, 0], r: .142, rz: .094, w: [[B.spine, .6], [B.chest, .4]], c: sh },
+    { p: [0, .77, 0], r: .146, rz: .1, w: [[B.spine, .6], [B.hips, .4]], c: sh }, { p: [0, .665, 0], r: .156, rz: .112, w: H, c: sh }, { p: [0, .645, 0], r: .157, rz: .113, w: H, c: tr }, { p: [0, .65, 0], r: .1, rz: .07, w: H, c: dark(sh, .5) },
+  ], 16);
+  g.tube([{ p: [0, 1.2, .004], r: .036, w: N, c: sk }, { p: [0, 1.1, 0], r: .042, w: N, c: sk }], 10);
+  g.tube([{ p: [0, .74, 0], r: .128, rz: .094, w: H, c: so }, { p: [0, .62, 0], r: .138, rz: .1, w: H, c: so }, { p: [0, .585, 0], r: .06, rz: .06, w: H, c: so }]);
+  for (const s of [-1, 1]) {
+    const A = s < 0 ? B.armL : B.armR, F = A + 1, T = s < 0 ? B.thighL : B.thighR, K = T + 1, Ft = T + 2;
+    g.tube([
+      { p: [s * .10, 1.105, 0], r: .02, w: C, c: sh }, { p: [s * .135, 1.092, 0], r: .044, w: [[B.chest, .6], [A, .4]], c: sh }, { p: [s * .162, 1.05, 0], r: .055, w: [[A, .8], [B.chest, .2]], c: sh },
+      { p: [s * .172, .965, 0], r: .056, w: [[A, 1]], c: sh }, { p: [s * .173, .945, 0], r: .058, w: [[A, 1]], c: tr }, { p: [s * .173, .95, 0], r: .03, w: [[A, 1]], c: dark(sh, .5) },
+    ], 10);
+    g.tube([
+      { p: [s * .17, .99, 0], r: .034, w: [[A, 1]], c: sk }, { p: [s * .172, .905, 0], r: .032, w: [[A, .85], [F, .15]], c: sk }, { p: [s * .172, .87, 0], r: .03, w: [[A, .5], [F, .5]], c: sk },
+      { p: [s * .172, .83, .002], r: .031, w: [[F, 1]], c: sk }, { p: [s * .172, .71, .004], r: .022, w: [[F, 1]], c: sk }, { p: [s * .172, .69, .004], r: .021, w: [[F, 1]], c: sk },
+    ], 9);
+    g.blob([s * .172, .65, .01], [.021, .046, .032], F, sk, undefined, 8, 6);
+    g.tube([
+      { p: [s * .066, .70, 0], r: .07, rz: .085, w: [[B.hips, .7], [T, .3]], c: so }, { p: [s * .072, .62, 0], r: .08, rz: .092, w: [[T, .75], [B.hips, .25]], c: so }, { p: [s * .078, .52, 0], r: .084, rz: .094, w: [[T, 1]], c: so },
+      { p: [s * .08, .455, 0], r: .088, rz: .097, w: [[T, 1]], c: so }, { p: [s * .08, .44, 0], r: .088, rz: .097, w: [[T, 1]], c: tr }, { p: [s * .08, .45, 0], r: .05, w: [[T, 1]], c: dark(so, .5) },
+    ]);
+    const x = s * .072;
+    g.tube([
+      { p: [x, .53, 0], r: .056, w: [[T, 1]], c: sk }, { p: [x, .43, .002], r: .049, w: [[T, .9], [K, .1]], c: sk }, { p: [x, .375, .006], r: .044, w: [[T, .5], [K, .5]], c: sk }, { p: [x, .33, .002], r: .042, w: [[K, .9], [T, .1]], c: sk },
+      { p: [x, .275, -.008], r: .046, w: [[K, 1]], c: sk }, { p: [x, .27, -.008], r: .05, w: [[K, 1]], c: tr }, { p: [x, .25, -.01], r: .05, w: [[K, 1]], c: tr }, { p: [x, .245, -.01], r: .049, w: [[K, 1]], c: sc }, { p: [x, .15, -.004], r: .035, w: [[K, 1]], c: sc }, { p: [x, .08, 0], r: .032, w: [[K, .4], [Ft, .6]], c: sc }, { p: [x, .04, 0], r: .03, w: [[Ft, 1]], c: sc },
+    ], 10);
+    g.blob([x, .042, .042], [.043, .046, .112], Ft, hs, v => { if (v.y < -.5) v.y = -.5; if (v.z > 0) v.y *= 1 - v.z * .35; }, 12, 8);
+    g.blob([x, .017, .042], [.047, .014, .117], Ft, [.96, .93, .84], undefined, 12, 4);
+    g.blob([s * .108, 1.262, .0], [.014, .026, .019], B.head, dark(sk, .93), undefined, 8, 6);
+    // Augen, Brauen
+    g.blob([s * .041, 1.272, .106], [.0135, .019, .009], B.head, [.99, .97, .92], undefined, 10, 6);
+    g.blob([s * .040, 1.27, .1125], [.0085, .0135, .006], B.head, [.13, .09, .1], undefined, 8, 6);
+    g.blob([s * .043, 1.303, .108], [.0195, .0045, .007], B.head, dark(ha, .7), v => { v.y -= v.x * s * .5; }, 8, 4);
+    g.blob([s * .062, 1.232, .088], [.018, .011, .009], B.head, [Math.min(1, sk[0] * 1.02), sk[1] * .74, sk[2] * .68], undefined, 8, 5);
+  }
+  // Kopf mit schmalerem Kinn
+  g.blob([0, 1.275, .008], [.108, .125, .112], B.head, sk, v => { if (v.y < 0) { const k = 1 + v.y * .33; v.x *= k; v.z *= 1 + v.y * .14; } }, 20, 14);
+  g.blob([0, 1.247, .122], [.0115, .013, .014], B.head, dark(sk, .96), undefined, 8, 6);
+  g.blob([0, 1.209, .108], [.024, .0052, .006], B.head, [.55, .2, .18], v => { v.y += v.x * v.x * 1.6; }, 10, 4);
+  // Haare
+  const cap = (r: number, front: number, low: number) => g.blob([0, 1.292, -.006], [.118 * r, .122 * r, .122 * r], B.head, ha, v => {
+    const lim = v.z > .25 ? front : low; if (v.y < lim) { v.y = lim; v.multiplyScalar(.86); }
+  }, 22, 14);
+  const tuft = (x: number, y: number, z: number, dx: number, dy: number, dz: number, r: number, len: number) => {
+    const d = new THREE.Vector3(dx, dy, dz).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    g.blob([x, y, z], [1, 1, 1], B.head, dark(ha, .9 + Math.abs(x * 37 % .3)), v => { const t = (v.y + 1) / 2; v.set(v.x * r * (1 - t * .75), v.y * len, v.z * r * (1 - t * .75)).applyQuaternion(q); }, 7, 6);
+  };
+  if (l.style === 'wild') {
+    cap(1.03, .42, -.35);
+    for (let i = 0; i < 30; i++) { const a = i * 2.4, h = .15 + (i % 7) / 7 * .85, r = Math.sqrt(1 - h * h); if (Math.sin(a) * r > .35 && h < .5) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r; tuft(x * .11, 1.295 + h * .112, z * .114 - .004, x + .5, h * .7 + .15, z + .25, .03, .046); }
+    for (let i = -3; i <= 3; i++) tuft(i * .024, 1.372, .088, .45 + i * .1, -.55, .8, .023, .04);
+  } else if (l.style === 'afro') {
+    cap(1.12, .3, -.4);
+    for (let i = 0; i < 46; i++) { const h = -.25 + i / 46 * 1.25, a = i * 2.4, r = Math.sqrt(Math.max(0, 1 - h * h)); if (Math.sin(a) * r > .4 && h < .45) continue; g.blob([Math.cos(a) * r * .132, 1.305 + h * .13, Math.sin(a) * r * .132 - .008], [.042, .042, .042], B.head, dark(ha, .85 + (i % 5) * .07), undefined, 7, 5); }
+  } else {
+    cap(1.05, .4, l.style === 'bob' ? -.85 : -.45);
+    for (let i = -4; i <= 4; i++) tuft(i * .021, 1.365, .092 - Math.abs(i) * .004, i * .16, -1, .35, .02, .034);
+    if (l.style === 'zopf') { tuft(0, 1.38, -.12, 0, .3, -1, .045, .035); tuft(0, 1.32, -.185, 0, -1, -.35, .05, .1); }
+    else for (const s of [-1, 1]) tuft(s * .105, 1.25, .02, s * .1, -1, .1, .035, .075);
+  }
+  return g.geometry();
+}
+
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const X = new THREE.Vector3(1, 0, 0);
+const lerp = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
+
+export class Kid {
+  root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; t = Math.random() * 9;
+  lean = V(); footDown = false; private run = 0;
+  private restLocal: THREE.Vector3[] = [];
+  constructor(look: Look) {
+    for (const [p, x, y, z] of JOINT) {
+      const b = new THREE.Bone(); const o = p < 0 ? [0, 0, 0] : JOINT[p].slice(1);
+      b.position.set(x - o[0], y - o[1], z - o[2]); this.restLocal.push(b.position.clone());
+      if (p >= 0) this.bones[p].add(b); this.bones.push(b);
+    }
+    const geo = body(look), m = new THREE.SkinnedMesh(geo, paint({ rough: .22 })), s = new THREE.SkinnedMesh(geo, flatShadow());
+    m.add(this.bones[0]); this.root.add(m, s); this.root.updateMatrixWorld(true);
+    const sk = new THREE.Skeleton(this.bones); m.bind(sk); s.bind(sk); m.frustumCulled = s.frustumCulled = false;
+  }
+  kick(side: number, pow: number) { this.kickT = 0; this.kickSide = side; this.kickPow = pow; }
+
+  /** speed = m/s nach vorn, ax/az = Beschleunigung in Blickrichtungs-Koordinaten */
+  update(dt: number, speed: number, ax = 0, az = 0, look = 0) {
+    const b = this.bones, B0 = this.t += dt;
+    this.run = lerp(this.run, clamp(speed / 1.2, 0, 1), 1 - Math.exp(-dt * 14));
+    const r = this.run, sp = clamp(speed / 8, 0, 1);
+    const cad = 1.45 + speed * .175, stride = speed / cad, duty = lerp(.6, .3, clamp(speed / 5, 0, 1));
+    const old = this.phase; this.phase = (this.phase + cad * dt * (speed > .15 ? 1 : 0)) % 1;
+    this.footDown = Math.floor(old * 2) !== Math.floor(this.phase * 2) && speed > 1;
+    this.lean.x = lerp(this.lean.x, clamp(ax * .017, -.34, .34), 1 - Math.exp(-dt * 9));
+    this.lean.z = lerp(this.lean.z, clamp(az * .016, -.3, .28), 1 - Math.exp(-dt * 9));
+
+    let K = 0, kt = 0;
+    if (this.kickT >= 0) { this.kickT += dt; kt = this.kickT; K = ss(kt, 0, .05) * (1 - ss(kt, .3, .5)); if (kt > .5) this.kickT = -1; }
+    const kp = ss(kt, .06, .2), kd = this.kickSide;                      // 0 = ausgeholt, 1 = durchgeschwungen
+    const ph = this.phase * Math.PI * 2, c = this.cheer;
+    const hop = c * Math.abs(Math.sin(B0 * 9)) * .24;
+
+    // Becken
+    const bob = Math.cos(ph * 2 + .6) * .028 * r * (.5 + sp);
+    b[0].position.set(0, .70 - .035 * r - .03 * sp + bob - .012 * (1 - r) - .05 * K + hop, 0);
+    b[0].rotation.set(.1 * r + .1 * sp + this.lean.z * .6 - .22 * K * kp, Math.cos(ph) * .2 * r + K * kd * lerp(.55, -.5, kp), -this.lean.x + Math.sin(ph) * .03 * r, 'YXZ');
+    // Oberkörper dreht gegen
+    const br = Math.sin(B0 * 2.1) * .02 * (1 - r);
+    b[1].rotation.set(.06 * r + .1 * sp + br + this.lean.z * .3 + .12 * K, -Math.cos(ph) * .2 * r - K * kd * lerp(.35, -.3, kp), this.lean.x * .35);
+    b[2].rotation.set(.05 * r + .06 * sp - br - .1 * c, -Math.cos(ph) * .22 * r - K * kd * lerp(.35, -.35, kp), this.lean.x * .2);
+    b[3].rotation.set(-.1 * r - .1 * sp, look * .4, this.lean.x * .2);
+    b[4].rotation.set(-.08 * r - .06 * sp + .16 * K - .15 * c, look * .5 + Math.cos(ph) * .1 * r, this.lean.x * .2);
+    // Arme
+    for (const s of [-1, 1]) {
+      const A = b[s < 0 ? 5 : 7], F = b[s < 0 ? 6 : 8], sw = Math.cos(ph) * s;
+      let x = sw * lerp(.5, 1.05, sp) * r + .15 * r, z = s * (.13 + .12 * r + .1 * sp), e = -(.18 + r * lerp(.8, 1.5, sp) - sw * .25 * r);
+      const kx = s === kd ? lerp(-.7, .9, kp) : lerp(.9, -.9, kp);
+      x = lerp(x, kx, K); z = lerp(z, s * 1.05, K); e = lerp(e, -.45, K);
+      x = lerp(x, -.15, c); z = lerp(z, s * (2.55 + Math.sin(B0 * 13 + s) * .18), c); e = lerp(e, -.35, c);
+      A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0);
+    }
+    // Beine
+    for (const s of [-1, 1]) {
+      const p = (this.phase + (s < 0 ? 0 : .5)) % 1, half = Math.min(duty * stride / 2, .42);
+      let z: number, y: number, pit: number;
+      if (p < duty) { const u = p / duty; z = lerp(half, -half, u) + .02; y = .07 + ss(u, .55, 1) * .07 * r; pit = lerp(-.18, 0, ss(u, 0, .25)) + ss(u, .55, 1) * .75; }
+      else { const u = (p - duty) / (1 - duty), e = u * u * (3 - 2 * u); z = lerp(-half, half, e) + .02 + Math.sin(u * Math.PI) * .06 * sp; y = .07 + Math.sin(Math.pow(u, .75) * Math.PI) * lerp(.1, .4, sp) + (1 - u) * .07; pit = lerp(.95, -.2, ss(u, .15, .9)); }
+      const idleZ = s * .035, tgt = V().set(s * lerp(.095, .055, r), lerp(.07, y, r), lerp(idleZ, z, r)); pit *= r;
+      if (s === kd && K > 0) {
+        const kz = kt < .09 ? lerp(-.2, -.5, ss(kt, 0, .09)) : lerp(-.5, .56, ss(kt, .09, .24));
+        const ky = kt < .09 ? lerp(.15, .38, ss(kt, 0, .09)) : kt < .15 ? lerp(.38, .1, ss(kt, .09, .15)) : lerp(.1, .3 + .4 * this.kickPow, ss(kt, .15, .27));
+        tgt.lerp(V().set(s * .07 - kp * s * .1, ky, kz), K); pit = lerp(pit, .7, K);
+      } else if (K > 0) tgt.lerp(V().set(s * .09, .07, .1 - kp * .15), K * .8);
+      tgt.y += hop * .9; if (c > 0) pit = lerp(pit, clamp(hop * 5, 0, .8), c);
+      this.leg(s, tgt, pit);
+    }
+  }
+  sit() { // für Zuschauer auf der Bank
+    const b = this.bones; b[0].position.set(0, .5, 0); b[0].rotation.set(-.1, 0, 0); b[1].rotation.set(.12, 0, 0);
+    for (const s of [-1, 1]) { b[s < 0 ? 5 : 7].rotation.set(-.55, 0, s * .12); b[s < 0 ? 6 : 8].rotation.set(-.7, 0, 0); this.leg(s, V().set(s * .1, .07, .36), 0); }
+  }
+  private leg(s: number, tgt: THREE.Vector3, pitch: number) {
+    const hip = this.bones[0], T = this.bones[s < 0 ? 9 : 12], S = this.bones[s < 0 ? 10 : 13], F = this.bones[s < 0 ? 11 : 14];
+    const hq = Q().setFromEuler(hip.rotation), o = this.restLocal[s < 0 ? 9 : 12].clone().applyQuaternion(hq).add(hip.position);
+    const yaw = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), hip.rotation.y * .4), pole = V().set(s * .08, 0, 1).applyQuaternion(yaw);
+    const d = tgt.clone().sub(o), L = clamp(d.length(), .12, .597), u = d.normalize(), a = Math.acos(L / .6);
+    const f = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
+    const td = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a)), sd = u.clone().multiplyScalar(L).addScaledVector(td, -.3).normalize();
+    const side = V().crossVectors(u, f).negate().normalize();
+    const face = (dir: THREE.Vector3) => { const y = dir.clone().negate(), z = V().crossVectors(side, y); return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, y, z)); };
+    const tq = face(td), sq = face(sd), fq = yaw.multiply(Q().setFromAxisAngle(X, pitch));
+    T.quaternion.copy(hq.invert().multiply(tq)); S.quaternion.copy(tq.invert().multiply(sq)); F.quaternion.copy(sq.invert().multiply(fq));
+  }
+}
