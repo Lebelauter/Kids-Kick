@@ -3,6 +3,7 @@ import { U, WET, puddle, PITCH, PLACES, setPitch, MOODS, setMood, initPaint, pai
 import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Rain, umbrella } from './rain';
+import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid';
 import { Input } from './input';
 import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
@@ -99,7 +100,7 @@ function start() {
   document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); sfx.click(); }); optUi();
   const text = (q: string, t: string) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   const toast = (t: string, c = '') => { const e = $('#toast'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'on ' + c; };
-  const NAMES = ['Kim', 'Toni', 'Robin', 'Luca', ...FREUNDE.names], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
+  const NAMES = ['', '', '', '', ...FREUNDE.names], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
   const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; text('#new', resume && cup.on ? 'Turnier verlassen' : resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#lv').hidden = resume && cup.on; $('#zwei').hidden = $('[data-o=platz]').hidden = $('[data-o=wetter]').hidden = resume; text('#cupb span', cup.running ? 'Weiter im ' + cup.team.runde : 'Turnier'); shelf(); $('#main').hidden = false; $('#cupc').hidden = true; $('#card').hidden = false; document.body.classList.add('menu'); };
@@ -108,10 +109,12 @@ function start() {
   document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
   // ---------- Turnier
   const cup = new Cup(); let foe: Team = FREUNDE, cere = -1;
-  const dress = (i: number, l: Look) => { const o = kids[i]; o.root.traverse(q => { if (q instanceof THREE.Mesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } }); scene.remove(o.root); kids[i] = new Kid(l); scene.add(kids[i].root); };
-  function setFoe(t: Team) { // Trikots, Namen und Farben der Gegner
-    if (t === foe) return; const own = foe.own || t.own; foe = t; for (let i = 0; i < 4; i++) { dress(4 + i, { ...looks[4 + i], ...t.kit, ...(i ? {} : t.gk) }); NAMES[4 + i] = t.names[i]; } if (own) dress(0, { ...looks[0], ...(t.own ?? {}) });
-    document.documentElement.style.setProperty('--foe', t.farbe); text('#gs i:last-child', t.kurz);
+  let mein = lesen((() => { try { return localStorage.getItem('kk-team'); } catch { return null; } })()), punkte = ['#35c4b5', '#ff7a54'], ed = -2, edT = 0, edX = 0, ruck = 0; // ed: Umkleide, -2 zu, -1 Trikot, 0..3 Kind
+  const an: string[] = [];
+  const dress = (i: number, l: Look) => { const w = JSON.stringify(l); if (an[i] === w) return; an[i] = w; const o = kids[i], alt = o.root, neu = new Kid(l); neu.root.position.copy(alt.position); neu.root.rotation.copy(alt.rotation); neu.root.visible = alt.visible; neu.t = o.t; neu.cheer = o.cheer; alt.traverse(q => { if (q instanceof THREE.Mesh) { if (q instanceof THREE.SkinnedMesh) q.skeleton.dispose(); q.geometry.dispose(); (q.material as THREE.Material).dispose(); } }); scene.remove(alt); kids[i] = neu; scene.add(neu.root); };
+  function setFoe(t: Team) { // Trikots, Namen und Farben beider Teams
+    foe = t; const k = einkleiden(mein, t, looks); k.looks.forEach((l, i) => { dress(i, l); NAMES[i] = i < 4 ? mein.kinder[i].name : t.names[i - 4]; }); punkte = [k.ichPunkt, k.foePunkt];
+    const st = document.documentElement.style; st.setProperty('--foe', k.foe); st.setProperty('--me', k.ich); text('#gs i', mein.name.toUpperCase()); text('#gs i:last-child', t.kurz);
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
   const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
@@ -125,6 +128,7 @@ function start() {
   const START = '4 gegen 4, zwei Minuten. Bei Gleichstand gibt es Elfmeterschießen.';
   $('#new').onclick = () => { if (cup.on && paused) return home(); cup.on = false; kickoff(level, FREUNDE); };
   $('#elfb').onclick = () => { cup.on = false; kickoff(level, FREUNDE, true); };
+  $('#teamb').onclick = () => { unlock(); sfx.click(); home(); umkleide(-1); };
   $('#cupb').onclick = () => { unlock(); sfx.click(); cupIntro(); }; $('#cupz').onclick = () => { sfx.click(); home(); }; $('#cupneu').onclick = () => { sfx.click(); cup.reset(); cupIntro(); };
   $('#cupgo').onclick = () => { cup.on = true; kickoff(cup.team.lv, cup.team); };
   $('#nochmal').onclick = () => { sfx.click(); home(); cupIntro(); }; $('#heim').onclick = () => { sfx.click(); home(); };
@@ -232,6 +236,41 @@ function start() {
     cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
 
+  // ---------- Umkleide: Die vier Kinder stehen auf dem Platz, unten (oder rechts) wird ausgesucht
+  const REIHE: Record<string, [string, readonly (readonly [string, string])[]]> = { trikot: ['Trikot', FARBEN], zweit: ['Zweite Farbe', FARBEN], hose: ['Hose', FARBEN], tor: ['Tor-Trikot', FARBEN], haut: ['Haut', HAUT], haar: ['Haarfarbe', HAAR], schuhe: ['Schuhe', SCHUHE] }, WAHL: Record<string, [string, readonly string[]]> = { muster: ['Muster', MUSTER], frisur: ['Frisur', FRISUR.map(f => f[0])], extra: ['Extra', EXTRA] };
+  const merken = () => { try { localStorage.setItem('kk-team', JSON.stringify(mein)); } catch {} setFoe(foe); };
+  const wo = () => (ed < 0 ? mein : mein.kinder[ed]) as any;
+  function umkleide(i: number) { // Seite wechseln und Felder neu aufbauen
+    const neu = ed === -2; ed = i; if (neu) { edT = 0; edX = 0; $('#card').hidden = true; $('#umk').hidden = false; for (let q = 4; q < 8; q++) kids[q].root.visible = false; ballMesh.visible = ballSh.visible = false; } if (i < 0) edT = 0; else ruck = 0;
+    const felder = i < 0 ? ['trikot', 'zweit', 'muster', 'hose', 'tor'] : ['frisur', 'haar', 'haut', 'extra', 'schuhe'], o = wo();
+    $('#uf').innerHTML = `<div class="uk"><label>${i < 0 ? 'Teamname' : 'Name'}<input id="un" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>${i < 0 ? '' : '<div class="nr"><span id="unl">Nummer</span><div role="group" aria-labelledby="unl"><button data-n="-1" aria-label="Nummer kleiner">−</button><b id="unr" aria-live="polite"></b><button data-n="1" aria-label="Nummer größer">+</button></div></div>'}</div>` + felder.map(f => `<div class="ur" role="group" aria-label="${(REIHE[f] ?? WAHL[f])[0]}"><h3>${(REIHE[f] ?? WAHL[f])[0]}</h3><div>${REIHE[f] ? REIHE[f][1].map(([n, c], k) => `<button class="fa" data-f="${f}" data-k="${k}" style="--c:${c}" aria-label="${n}"></button>`).join('') : WAHL[f][1].map((n, k) => `<button class="wa" data-f="${f}" data-k="${k}">${n}</button>`).join('')}</div></div>`).join('');
+    const n = $('#un') as HTMLInputElement; n.value = o.name; n.oninput = () => { o.name = sauber(n.value, standardName(i)); merken(); umkUi(); }; n.onblur = () => { n.value = o.name; }; n.onkeydown = e => { if (e.key === 'Enter') n.blur(); };
+    $('#uf').scrollTop = 0; umkUi();
+  }
+  const standardName = (i: number) => i < 0 ? standard().name : standard().kinder[i].name;
+  function umkUi() {
+    const o = wo(); document.querySelectorAll<HTMLElement>('#uf [data-f]').forEach(e => e.setAttribute('aria-pressed', String(o[e.dataset.f!] === +e.dataset.k!))); if (ed >= 0) text('#unr', '' + o.nr);
+    document.querySelectorAll<HTMLElement>('#ut button').forEach((e, i) => { e.setAttribute('aria-pressed', String(i - 1 === ed)); if (i) e.textContent = mein.kinder[i - 1].name; });
+    const L = $('#ut'), e = L.children[ed + 1] as HTMLElement; L.scrollLeft = e.offsetLeft - L.offsetLeft - (L.clientWidth - e.offsetWidth) / 2;
+  }
+  $('#uf').onclick = e => {
+    const b = (e.target as HTMLElement).closest('button'), o = wo(); if (!b) return; sfx.click();
+    if (b.dataset.n) { do o.nr = (o.nr - 1 + +b.dataset.n + 99) % 99 + 1; while (mein.kinder.some(k => k !== o && k.nr === o.nr)); ruck = 2.6; } else { o[b.dataset.f!] = +b.dataset.k!; if (b.dataset.f === 'muster') edT = 0; } merken(); umkUi();
+  };
+  document.querySelectorAll<HTMLElement>('#ut button').forEach((e, i) => e.onclick = () => { sfx.click(); umkleide(i - 1); });
+  $('#uz').onclick = () => { sfx.click(); if (ed < 0) wuerfelTrikot(mein); else { wuerfelKind(mein, ed); kids[ed].cheer = 1; } merken(); umkleide(ed); };
+  let sicher = 0; const urText = () => { text('#ur', sicher ? 'Wirklich?' : 'Zurücksetzen'); }; $('#ur').onclick = () => { sfx.click(); clearTimeout(sicher); if (sicher) { sicher = 0; mein = standard(); merken(); umkleide(-1); } else sicher = window.setTimeout(() => { sicher = 0; urText(); }, 2500); urText(); };
+  $('#uo').onclick = () => { sfx.click(); clearTimeout(sicher); sicher = 0; urText(); ed = -2; $('#umk').hidden = true; kids.forEach(k => k.root.visible = true); ballMesh.visible = ballSh.visible = true; home(); };
+  function studio(dt: number) {
+    edT += dt; ruck -= dt; edX = lerp(edX, Math.max(0, ed), 1 - Math.exp(-dt * 9)); const eng = ed < 0, land = innerWidth > innerHeight;
+    for (let i = 0; i < 4; i++) { const k = kids[i], w = (edT + 20 - i * .35) % 8, dreh = eng ? Math.PI * 2 * smoothstep(w, 4, 7)  : ruck > 0 && ed === i ? Math.PI : Math.sin(edT * .7) * .45; k.air = k.slide = k.dive = k.fall = k.hold = k.trick = k.fooled = 0; k.kickT = -1; k.cheer = lerp(k.cheer, 0, 1 - Math.exp(-dt * 1.6)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5));
+      const x = eng ? (i - 1.5) * .62 : (i - edX) * 1.7; k.root.position.set(neuX(k, x, dt), 0, 0); let d = dreh - k.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.root.rotation.y += d * (1 - Math.exp(-dt * 8)); k.update(dt, 0, 0, 0, 0); }
+    ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false; focus.set(0, 0, 0); cam.fov = 34; cam.near = .3; const T2 = 2 * Math.tan(17 * Math.PI / 180), r = $('#umk').getBoundingClientRect();
+    const fw = land ? r.left / innerWidth : 1, fh = land ? 1 : r.top / innerHeight, D = Math.max((eng ? 1.75 : 1.62) / (T2 * fh), (eng ? 2.55 : .95) / (T2 * cam.aspect * fw)), ox = (1 - fw) / 2 * T2 * cam.aspect * D, oy = (1 - fh) / 2 * T2 * D;
+    look.set(ox, .74 - oy, 0); cam.position.set(ox, .74 - oy + D * .13, D); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  const neuX = (k: Kid, x: number, dt: number) => edT < .06 && ed < 0 ? x : lerp(k.root.position.x, x, 1 - Math.exp(-dt * 10));
+
   // ---------- Elfmeterschießen: Kamera hinter dem Schützen oder hinter dem eigenen Tor, Zielkreuz, Punkte
   const kreuz = new THREE.Group(), kr = (r0: number, r1: number, c: string) => { const q = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 36).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); q.renderOrder = 5; q.layers.set(1); kreuz.add(q); return q; }, kreuz1 = kr(.86, 1, '#ffd23a'), kreuz0 = kr(0, .16, '#fffbe8'); kreuz.visible = false; scene.add(kreuz);
   const punkt = new THREE.Mesh(new THREE.CircleGeometry(.13, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fbf7e6', transparent: true, opacity: .85, depthWrite: false })); punkt.position.y = .035; punkt.renderOrder = 2; punkt.layers.set(1); punkt.visible = false; scene.add(punkt);
@@ -283,7 +322,7 @@ function start() {
     const w = 220, h = 144, k = PITCH.yard ? 7.2 : 5.4, X = (x: number) => w / 2 + x * k, Z = (z: number) => h / 2 + z * k, dot = (x: number, z: number, r: number, c: string) => { mini.fillStyle = c; mini.beginPath(); mini.arc(X(x), Z(z), r, 0, 7); mini.fill(); }; mini.fillStyle = '#28435c'; mini.fillRect(0, 0, w, h); mini.strokeStyle = '#a9bfce'; mini.lineWidth = 2.5;
     mini.strokeRect(X(-PITCH.x), Z(-PITCH.z), PITCH.x * 2 * k, PITCH.z * 2 * k); mini.beginPath(); mini.moveTo(X(0), Z(-PITCH.z)); mini.lineTo(X(0), Z(PITCH.z)); mini.moveTo(X(0) + 16, Z(0)); mini.arc(X(0), Z(0), 16, 0, 7); mini.stroke();
     mini.fillStyle = '#fff'; mini.fillRect(X(-PITCH.x) - 4, Z(-2.1), 5, 4.2 * k); mini.fillRect(X(PITCH.x) - 1, Z(-2.1), 5, 4.2 * k);
-    for (const p of m.pl) dot(p.p.x, p.p.z, 7, p.team ? foe === FREUNDE ? '#ff7a54' : foe.kit.shirt : '#35c4b5'); mini.strokeStyle = '#fff'; mini.lineWidth = 3; mini.beginPath(); mini.arc(X(m.ctl.p.x), Z(m.ctl.p.z), 9.5, 0, 7); mini.stroke(); dot(ball.p.x, ball.p.z, 4.5, '#fff');
+    for (const p of m.pl) dot(p.p.x, p.p.z, 7, punkte[p.team]); mini.strokeStyle = '#fff'; mini.lineWidth = 3; mini.beginPath(); mini.arc(X(m.ctl.p.x), Z(m.ctl.p.z), 9.5, 0, 7); mini.stroke(); dot(ball.p.x, ball.p.z, 4.5, '#fff');
   }
   const bubbles = [...document.querySelectorAll<HTMLElement>('.call')], bub = bubbles.map(() => ({ id: -1, t: 0, x: -999, y: 0 }));
   function calls(dt: number) { // "PASS!"-Rufe freier Mitspieler, am Bildrand festgehalten
@@ -301,7 +340,7 @@ function start() {
     const raw = forced || Math.min(.1, (now - last) / 1000); last = now; const dt = Math.min(raw, .05); frame++;
     input.poll(); if (!paused) clock += dt * 1000; actions(clock);
     const net = m.mode === 'net' && !menu, P = m.mode === 'pen' ? m.pen! : null, want = P ? P.phase === 'flug' ? P.guard ? .38 : .7 : P.phase === 'fertig' && P.t < .22 ? .5 : 1 : net ? (m.modeT < .16 ? .55 : m.modeT < 1 ? .2 : .45) : bullet > 0 ? .3 : 1; bullet -= dt; warp = lerp(warp, want, 1 - Math.exp(-dt * 14)); const gdt = paused ? 0 : dt * warp;
-    acc += gdt; if (inReplay) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused) m.flow(dt); events(); if (m.mode === 'replay' && !inReplay) startReplay();
+    acc += gdt; if (inReplay || ed > -2) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused && ed === -2) m.flow(dt); events(); if (m.mode === 'replay' && !inReplay) startReplay();
     if (m.mode !== 'banner') { if ($('#goal').className) $('#goal').className = ''; }
     ib.lerpVectors(ball.prev, ball.p, a); if (ball.prev.distanceToSquared(ball.p) > 4) ib.copy(ball.p); U.time.value += gdt; U.rt.value += paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt; U.focus.value.set(focus.x, focus.z - 2.5);
     if (inReplay && !paused) replayTick(dt);
@@ -310,7 +349,8 @@ function start() {
     if (!vis) ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false;
     // Figuren
     if (cere >= 0 && !menu) ceremonyTick(dt);
-    if (!inReplay && cere < 0) {
+    if (ed > -2) studio(dt);
+    if (!inReplay && cere < 0 && ed === -2) {
     const party = m.mode === 'banner' || m.mode === 'end' || m.mode === 'pen' && m.pen!.phase === 'fertig' && m.pen!.t > .25;
     m.pl.forEach((p, i) => {
       const k = kids[i], own = m.owner === p, won = party && (m.pen ? m.mode === 'pen' ? m.pen.ok ? m.pen.team : 1 - m.pen.team : +(m.final[0] < m.final[1]) : m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la));
@@ -331,15 +371,15 @@ function start() {
     }
     for (const G of goals) if (!inReplay && (ball.in === G.side || frame % 8 === 0)) G.rebuild();
     const pdt = inReplay ? dt * rep.speed * (rep.paused ? 0 : 1) : gdt; parts.forEach((p, i) => { p.l -= pdt; p.v.y -= p.g * pdt; p.v.multiplyScalar(1 - 1.5 * pdt); p.p.addScaledVector(p.v, pdt); if (p.p.y < .02) p.p.y = .02; p.r += p.w * pdt; M.compose(p.p, eq.setFromEuler(ee.set(p.r, p.r * .7, p.r * .4)), sc.setScalar(p.l > 0 ? p.s * Math.min(1, p.l * 3) : 0)); pm.setMatrixAt(i, M); }); pm.instanceMatrix.needsUpdate = true;
-    if (!paused && !inReplay && cere < 0) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
+    if (!paused && !inReplay && cere < 0 && ed === -2) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
     { const z = m.pen ? m.pen.goals : m.score; text('#s1', '' + z[0]); text('#s2', '' + z[1]); } const sec = Math.ceil(menu ? DURATION : m.time); text('#clock', m.pen ? 'Elfer' : `0${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')}`); $('#time').classList.toggle('hot', !menu && !m.pen && sec <= 10); $('#stam').style.transform = `scaleX(${m.ctl.stam})`;
     document.body.classList.toggle('cine', !menu && m.mode !== 'play' && m.mode !== 'pen'); elferUi(); post.uniforms.close.value = net ? 1 : 0;
     post.uniforms.brush.value = brushOn && Q[q].brush ? 1 : 0; post.uniforms.rush.value = lerp(post.uniforms.rush.value, vis && m.ctl.speed > 7.4 ? .4 : net ? .5 * (1 - smoothstep(m.modeT, 0, .5)) : 0, 1 - Math.exp(-dt * 8));
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
-  setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); card('Bolzplatz-Kick', START);
-  (window as any).__g = { V3, scene, m, kids, rep, cup, foe: () => foe.name, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(+WET.on); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  setOrt(load('platz', 0, 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); card('Bolzplatz-Kick', START);
+  (window as any).__g = { V3, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, looks, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(+WET.on); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

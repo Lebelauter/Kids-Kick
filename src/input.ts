@@ -16,7 +16,7 @@ export class Input {
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => this.set(b, false));
     });
     const map: Record<string, Btn> = { Space: 'shoot', KeyK: 'shoot', KeyJ: 'pass', KeyX: 'pass', KeyI: 'thru', KeyV: 'thru', KeyL: 'chip', KeyC: 'chip', KeyU: 'trick', KeyF: 'trick', ShiftLeft: 'dash', ShiftRight: 'dash' };
-    addEventListener('keydown', e => { if (e.repeat) return; this.onFirst(); this.keys.add(e.code); if (map[e.code]) { this.set(map[e.code], true); e.preventDefault(); } if (e.code.startsWith('Arrow')) e.preventDefault(); });
+    addEventListener('keydown', e => { if (e.repeat || (e.target as HTMLElement).matches?.('input')) return; this.onFirst(); this.keys.add(e.code); if (map[e.code]) { this.set(map[e.code], true); e.preventDefault(); } if (e.code.startsWith('Arrow')) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (map[e.code]) this.set(map[e.code], false); });
     addEventListener('blur', () => { this.keys.clear(); for (const b of ALL) this.set(b, false); });
     addEventListener('contextmenu', e => e.preventDefault());

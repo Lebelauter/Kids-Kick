@@ -52,18 +52,37 @@ export class Builder {
   }
 }
 
-export interface Look { skin: string; hair: string; style: 'wild' | 'zopf' | 'afro' | 'bob'; shirt: string; trim: string; shorts: string; socks: string; shoes: string }
+export interface Look { skin: string; hair: string; style: 'wild' | 'zopf' | 'afro' | 'bob' | 'kurz' | 'lang' | 'zoepfe' | 'kappe'; muster?: number; nr?: number; nrFarbe?: string; extra?: number; zweit?: string; shirt: string; trim: string; shorts: string; socks: string; shoes: string }
+
+// Ziffern für die Rückennummer, 3 × 5 Felder
+const ZEILE = [['111', '101', '101', '101', '111'], ['010', '110', '010', '010', '111'], ['111', '001', '111', '100', '111'], ['111', '001', '111', '001', '111'], ['101', '101', '111', '001', '001'], ['111', '100', '111', '001', '111'], ['111', '100', '111', '101', '111'], ['111', '001', '010', '010', '010'], ['111', '101', '111', '101', '111'], ['111', '101', '111', '001', '111']];
 
 function body(l: Look) {
   const g = new Builder(), sk = hex(l.skin), sh = hex(l.shirt), tr = hex(l.trim), so = hex(l.shorts), sc = hex(l.socks), hs = hex(l.shoes), ha = hex(l.hair);
   const dark = (c: RGB, f: number): RGB => [c[0] * f, c[1] * f, c[2] * f];
   const H: W = [[B.hips, 1]], S: W = [[B.spine, 1]], C: W = [[B.chest, 1]], N: W = [[B.neck, 1]];
   // Trikot, unten locker
-  g.tube([
+  const rumpf: Ring[] = [
     { p: [0, 1.135, 0], r: .046, rz: .044, w: C, c: tr }, { p: [0, 1.118, 0], r: .066, rz: .056, w: C, c: tr }, { p: [0, 1.10, -.002], r: .118, rz: .072, w: C, c: sh },
     { p: [0, 1.06, -.004], r: .152, rz: .086, w: C, c: sh }, { p: [0, .97, 0], r: .15, rz: .096, w: C, c: sh }, { p: [0, .87, 0], r: .142, rz: .094, w: [[B.spine, .6], [B.chest, .4]], c: sh },
     { p: [0, .77, 0], r: .146, rz: .1, w: [[B.spine, .6], [B.hips, .4]], c: sh }, { p: [0, .665, 0], r: .156, rz: .112, w: H, c: sh }, { p: [0, .645, 0], r: .157, rz: .113, w: H, c: tr }, { p: [0, .65, 0], r: .1, rz: .07, w: H, c: dark(sh, .5) },
-  ], 16);
+  ]; let s0 = 0, s1 = 0;
+  const auf = (y: number) => { let i = 2; while (i < 6 && rumpf[i + 1].p[1] > y) i++; const a = rumpf[i], b = rumpf[i + 1], f = (a.p[1] - y) / (a.p[1] - b.p[1]), w = new Map<number, number>(); for (const [k, v] of a.w) w.set(k, v * (1 - f)); for (const [k, v] of b.w) w.set(k, (w.get(k) ?? 0) + v * f); return { r: a.r + (b.r - a.r) * f, rz: a.rz! + (b.rz! - a.rz!) * f, z: a.p[2] + (b.p[2] - a.p[2]) * f, w: [...w] as W }; };
+  if (!l.muster) g.tube(rumpf, 16);
+  else { // Muster: jedes Feld bekommt eigene Ecken, damit die Farbkanten scharf bleiben
+    g.tube(rumpf.slice(0, 3), 24); g.tube(rumpf.slice(7), 24); s0 = g.pos.length / 3; const Y0 = 1.10, Y1 = .665, NY = 16, NA = 24;
+    const farbe = (i: number, j: number) => { const a = (i + .5) / NA * Math.PI * 2, m = l.muster; return (m === 1 ? (i + 1) % 4 < 2 : m === 2 ? j % 4 > 1 : m === 3 ? Math.cos(a) > 0 : j > 3 && j < 8) ? tr : sh; };
+    for (let j = 0; j < NY; j++) { const o = auf(Y0 + (Y1 - Y0) * j / NY), u = auf(Y0 + (Y1 - Y0) * (j + 1) / NY), yo = Y0 + (Y1 - Y0) * j / NY, yu = Y0 + (Y1 - Y0) * (j + 1) / NY;
+      for (let i = 0; i < NA; i++) { const c = farbe(i, j), e = (q: ReturnType<typeof auf>, y: number, k: number) => { const a = (k % NA) / NA * Math.PI * 2; return g.vert(Math.cos(a) * q.r, y, q.z + Math.sin(a) * q.rz, c, q.w); }; const a = e(o, yo, i), b = e(o, yo, i + 1), d = e(u, yu, i), f = e(u, yu, i + 1); g.idx.push(a, b, d, b, f, d); } }
+    s1 = g.pos.length / 3;
+  }
+  if (l.nr) { // Rückennummer liegt knapp über dem Stoff
+    const z = String(l.nr), cw = .0235, ch = .031, B0 = z.length * 4 - 1, nf = hex(l.nrFarbe ?? l.trim), Y = 1.035;
+    const ecke = (x: number, y: number, c: RGB, d: number) => { const q = auf(y), k = Math.max(.05, 1 - (x / q.r) ** 2); return g.vert(x * 1.02, y, q.z - Math.sqrt(k) * q.rz - d, c, q.w); };
+    const feld = (x0: number, x1: number, y0: number, y1: number, c: RGB, d: number) => { const a = ecke(x0, y0, c, d), b = ecke(x1, y0, c, d), e = ecke(x0, y1, c, d), f = ecke(x1, y1, c, d); g.idx.push(a, e, b, b, e, f); };
+    if (l.muster) for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { const w = B0 * cw + .03; feld(w / 2 - w * i / 8, w / 2 - w * (i + 1) / 8, Y + .014 - j * .0457, Y + .014 - (j + 1) * .0457, sh, .004); }
+    [...z].forEach((q, n) => ZEILE[+q].forEach((r, j) => [...r].forEach((v, i) => { if (v === '1') { const x = (B0 / 2 - n * 4 - i) * cw; feld(x, x - cw, Y - j * ch, Y - (j + 1) * ch, nf, .009); } })));
+  }
   g.tube([{ p: [0, 1.2, .004], r: .036, w: N, c: sk }, { p: [0, 1.1, 0], r: .042, w: N, c: sk }], 10);
   g.tube([{ p: [0, .74, 0], r: .128, rz: .094, w: H, c: so }, { p: [0, .62, 0], r: .138, rz: .1, w: H, c: so }, { p: [0, .585, 0], r: .06, rz: .06, w: H, c: so }]);
   for (const s of [-1, 1]) {
@@ -107,7 +126,12 @@ function body(l: Look) {
     const d = new THREE.Vector3(dx, dy, dz).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
     g.blob([x, y, z], [1, 1, 1], B.head, dark(ha, .9 + Math.abs(x * 37 % .3)), v => { const t = (v.y + 1) / 2; v.set(v.x * r * (1 - t * .75), v.y * len, v.z * r * (1 - t * .75)).applyQuaternion(q); }, 7, 6);
   };
-  if (l.style === 'wild') {
+  if (l.style === 'kurz') {
+    cap(1.02, .5, -.12); for (let i = 0; i < 26; i++) { const h = .3 + (i % 9) / 9 * .68, a = i * 2.4, r = Math.sqrt(1 - h * h); if (Math.sin(a) * r > .5 && h < .6) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r; tuft(x * .112, 1.293 + h * .118, z * .116 - .005, x * .5, 1, z * .5, .026, .02); }
+  } else if (l.style === 'kappe') { // Kappe verkehrt herum, vorn schaut der Pony heraus
+    const kf = hex(l.zweit ?? l.shirt); cap(1.0, .45, -.55); for (let i = -4; i <= 4; i++) tuft(i * .021, 1.33, .1 - Math.abs(i) * .005, i * .2, -1, .25, .018, .022);
+    g.blob([0, 1.31, -.006], [.131, .122, .134], B.head, kf, v => { if (v.y < .22) { v.y = .22; v.multiplyScalar(.96); } }, 22, 12); g.blob([0, 1.336, -.155], [.082, .009, .085], B.head, dark(kf, .8), v => { v.y -= Math.abs(v.x) * .9; }, 14, 6); g.blob([0, 1.433, -.006], [.014, .009, .014], B.head, dark(kf, .8), undefined, 8, 5);
+  } else if (l.style === 'wild') {
     cap(1.03, .42, -.35);
     for (let i = 0; i < 30; i++) { const a = i * 2.4, h = .15 + (i % 7) / 7 * .85, r = Math.sqrt(1 - h * h); if (Math.sin(a) * r > .35 && h < .5) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r; tuft(x * .11, 1.295 + h * .112, z * .114 - .004, x + .5, h * .7 + .15, z + .25, .03, .046); }
     for (let i = -3; i <= 3; i++) tuft(i * .024, 1.372, .088, .45 + i * .1, -.55, .8, .023, .04);
@@ -115,12 +139,22 @@ function body(l: Look) {
     cap(1.12, .3, -.4);
     for (let i = 0; i < 46; i++) { const h = -.25 + i / 46 * 1.25, a = i * 2.4, r = Math.sqrt(Math.max(0, 1 - h * h)); if (Math.sin(a) * r > .4 && h < .45) continue; g.blob([Math.cos(a) * r * .132, 1.305 + h * .13, Math.sin(a) * r * .132 - .008], [.042, .042, .042], B.head, dark(ha, .85 + (i % 5) * .07), undefined, 7, 5); }
   } else {
-    cap(1.05, .4, l.style === 'bob' ? -.85 : -.45);
+    cap(1.05, .4, l.style === 'bob' || l.style === 'lang' ? -.85 : -.45);
     for (let i = -4; i <= 4; i++) tuft(i * .021, 1.365, .092 - Math.abs(i) * .004, i * .16, -1, .35, .02, .034);
     if (l.style === 'zopf') { tuft(0, 1.38, -.12, 0, .3, -1, .045, .035); tuft(0, 1.32, -.185, 0, -1, -.35, .05, .1); }
+    else if (l.style === 'zoepfe') for (const s of [-1, 1]) { g.blob([s * .125, 1.29, -.03], [.02, .02, .02], B.head, tr, undefined, 8, 6); tuft(s * .145, 1.225, -.03, s * .45, -1, -.1, .044, .085); }
     else for (const s of [-1, 1]) tuft(s * .105, 1.25, .02, s * .1, -1, .1, .035, .075);
+    if (l.style === 'lang') { for (let i = 0; i < 9; i++) { const a = Math.PI + i / 8 * Math.PI; tuft(Math.cos(a) * .098, 1.2, Math.sin(a) * .098 - .012, Math.cos(a) * .22, -1, Math.sin(a) * .28, .043, .125 + (i % 2) * .015); } }
   }
-  return g.geometry();
+  if (l.extra === 1) for (const s of [-1, 1]) { // Brille
+    for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2; g.blob([s * .042 + Math.cos(a) * .031, 1.272 + Math.sin(a) * .029, .123 - Math.max(0, Math.cos(a) * s) * .012], [.0068, .0068, .006], B.head, [.16, .13, .2], undefined, 6, 4); }
+    g.blob([s * .006, 1.276, .127], [.009, .005, .005], B.head, [.16, .13, .2], undefined, 6, 4); g.blob([s * .098, 1.279, .055], [.006, .006, .06], B.head, [.16, .13, .2], undefined, 6, 6);
+  }
+  if (l.extra === 2) { const k = l.style === 'afro' ? 1.17 : l.style === 'wild' ? 1.15 : 1.1, bf = hex(l.zweit ?? l.trim); g.tube([{ p: [0, 1.349, -.002], r: .1 * k, rz: .104 * k, w: [[B.head, 1]], c: bf }, { p: [0, 1.34, -.001], r: .109 * k, rz: .113 * k, w: [[B.head, 1]], c: bf }, { p: [0, 1.322, 0], r: .113 * k, rz: .117 * k, w: [[B.head, 1]], c: bf }, { p: [0, 1.314, 0], r: .106 * k, rz: .11 * k, w: [[B.head, 1]], c: dark(bf, .8) }], 22); }
+  if (l.extra === 3) for (const s of [-1, 1]) for (const [x, y] of [[.034, 1.241], [.05, 1.247], [.064, 1.238], [.045, 1.232]]) g.blob([s * x, y, .1165 - x * x * 4.6], [.0042, .0042, .004], B.head, dark(sk, .62), undefined, 6, 4);
+  const G = g.geometry();
+  if (s1 > s0) { const n = G.attributes.normal, M = new Map<string, number[]>(), key = (i: number) => [0, 1, 2].map(k => Math.round(g.pos[i * 3 + k] * 1e4)).join(); for (let i = s0; i < s1; i++) { const k = key(i), v = M.get(k) ?? [0, 0, 0]; v[0] += n.getX(i); v[1] += n.getY(i); v[2] += n.getZ(i); M.set(k, v); } for (let i = s0; i < s1; i++) { const [x, y, z] = M.get(key(i))!, q = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / q, y / q, z / q); } }
+  return G;
 }
 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
