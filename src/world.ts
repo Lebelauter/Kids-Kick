@@ -4,6 +4,7 @@ import { U, COMMON, GROUND, TREES, paint, flatShadow } from './paint';
 import { facades, rnd, rr } from './textures';
 import { Kid, Look } from './kid';
 import { buildLife } from './life';
+import { buildYard } from './yard';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const STREET = -20.5;
@@ -15,7 +16,39 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 const cyl = (r1: number, r2: number, h: number, x: number, y: number, z: number, c: string, s = 10) => col(new THREE.CylinderGeometry(r1, r2, h, s).translate(x, y, z), c);
 const ball = (r: number, x: number, y: number, z: number, c: string, sy = 1) => col(new THREE.SphereGeometry(r, 12, 9).scale(1, sy, 1).translate(x, y, z), c);
 
-export function buildWorld(scene: THREE.Scene) {
+type Leaf = { p: THREE.Vector3; n: THREE.Vector3; s: number; c: THREE.Color; sh: number };
+function clusterInto(leaves: Leaf[]) {
+  const cluster = (cx: number, cy: number, cz: number, r: number, count: number, size: number, cols: string[], flat = .8, shade = 1) => {
+    for (let i = 0; i < count; i++) {
+      const n = new THREE.Vector3(rr(-1, 1), rr(-1, 1), rr(-1, 1)).normalize(), q = Math.pow(rnd(), .45);
+      const p = new THREE.Vector3(cx + n.x * r * q, cy + n.y * r * q * flat, cz + n.z * r * q);
+      leaves.push({ p, n: n.clone().multiplyScalar(.55 + q * .45), s: size * rr(.7, 1.25), c: new THREE.Color(cols[(rnd() * cols.length) | 0]), sh: shade });
+    }
+  };
+  return cluster;
+}
+function leafMesh(leaves: Leaf[]) {
+  const lg = new THREE.InstancedBufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); lg.setIndex([0, 1, 2, 0, 2, 3]);
+  const L = leaves.length, at = (n: number, f: (l: Leaf) => number[]) => { const a = new Float32Array(L * n); leaves.forEach((l, i) => a.set(f(l), i * n)); return new THREE.InstancedBufferAttribute(a, n); };
+  leaves.sort((a, b) => b.p.z - a.p.z);
+  lg.setAttribute('ip', at(4, l => [l.p.x, l.p.y, l.p.z, l.s])); lg.setAttribute('inn', at(4, l => [l.n.x, l.n.y, l.n.z, rnd()])); lg.setAttribute('ic', at(3, l => [l.c.r, l.c.g, l.c.b])); lg.instanceCount = L;
+  const lm = new THREE.Mesh(lg, new THREE.ShaderMaterial({
+    uniforms: U, side: THREE.DoubleSide, alphaToCoverage: true,
+    vertexShader: `uniform float time; uniform vec3 sun; attribute vec4 ip, inn; attribute vec3 ic; varying vec2 u; varying vec3 vC; varying float vL, vF;
+      void main(){ u=position.xy+.5; float a=inn.w*6.28+sin(time*1.3+ip.x+ip.y)*.07; vec2 q=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*ip.w;
+        vec3 c=ip.xyz; c.x+=sin(time*.9+ip.x*.4+ip.z)*.035*ip.y*.4;
+        vec4 v=viewMatrix*vec4(c,1.); vF=smoothstep(1.2*ip.w,3.*ip.w,-v.z); v.xy+=q; gl_Position=projectionMatrix*v;
+        vec3 n=normalize(inn.xyz+vec3(0.,.12,0.)); vL=dot(n,sun)*length(inn.xyz)+(inn.w-.5)*.45; vC=ic; }`,
+    fragmentShader: `uniform sampler2D leaf; uniform vec3 tl, ts; uniform float lamp; varying vec2 u; varying vec3 vC; varying float vL, vF;
+      void main(){ vec4 t=texture2D(leaf,u); if(t.a*vF<.35) discard; float k=smoothstep(-.02,.4,vL+(t.r-.6)*.5);
+        vec3 c=mix(vC*vec3(.36,.52,.56)*ts,vC*1.05*tl,k); c=mix(c,(vC*vec3(1.35,1.25,.95)+.05)*tl,smoothstep(.5,.85,vL+(t.r-.6)*.5)*.75); c+=vC*vec3(1.,.72,.38)*lamp*.22*k; gl_FragColor=vec4(c,smoothstep(.3,.6,t.a)); }`,
+  })); lm.frustumCulled = false; return lm;
+}
+const greens = [['#6f9a35', '#86ab3b', '#5b8a37'], ['#4f8240', '#689745', '#7fa544'], ['#93a83a', '#a9b545', '#7b9a37']];
+const norm = (g: THREE.BufferGeometry) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'uv'].includes(k)) g.deleteAttribute(k); return g; };
+
+export function buildWorld(root: THREE.Scene) {
+  const scene = new THREE.Group(); root.add(scene); // alles vom Park
   // ---- Boden
   const gmat = new THREE.ShaderMaterial({
     uniforms: U, vertexShader: `varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
@@ -38,7 +71,7 @@ export function buildWorld(scene: THREE.Scene) {
       vec3 a=texture2D(tile,p*.09+time*.0006).rgb, b=texture2D(tile,p*.031+vec2(time*.0004,.3)).rgb;
       vec3 c=mix(skyA,skyB,smoothstep(.0,.6,h+(a.g-.5)*.12));
       float k=smoothstep(.52,.64,b.g*.65+a.g*.35+.05); c=mix(c,mix(cloud*.8+skyA*.15,cloud,a.r),k*(.9-night*.45)); vec2 st=floor(n.xz/(h+.5)*90.); float r1=fract(sin(dot(st,vec2(12.98,78.23)))*43758.5); c+=vec3(1.,.95,.8)*step(.988,r1)*night*step(.05,h)*(1.-k)*(.6+.4*sin(time*2.+r1*900.)); vec2 mo=n.xy-vec2(.2,.42); if(n.z<0.) c=mix(c,vec3(1.,.96,.82),smoothstep(.075,.068,length(mo))*smoothstep(.055,.062,length(mo-vec2(.03,.02)))*step(.9,night)); gl_FragColor=vec4(c,1.); }`,
-  })); sky.renderOrder = -3; scene.add(sky);
+  })); sky.renderOrder = -3; root.add(sky);
 
   // ---- Grasbüschel: wandern im Vertex-Shader mit der Kamera mit
   const verts: number[] = [], tip: number[] = [];
@@ -60,15 +93,7 @@ export function buildWorld(scene: THREE.Scene) {
   })); grass.frustumCulled = false; scene.add(grass);
 
   // ---- Laubkarten für Bäume, Büsche, Blumen
-  type Leaf = { p: THREE.Vector3; n: THREE.Vector3; s: number; c: THREE.Color; sh: number }; const leaves: Leaf[] = [];
-  const cluster = (cx: number, cy: number, cz: number, r: number, count: number, size: number, cols: string[], flat = .8, shade = 1) => {
-    for (let i = 0; i < count; i++) {
-      const n = new THREE.Vector3(rr(-1, 1), rr(-1, 1), rr(-1, 1)).normalize(), q = Math.pow(rnd(), .45);
-      const p = new THREE.Vector3(cx + n.x * r * q, cy + n.y * r * q * flat, cz + n.z * r * q);
-      leaves.push({ p, n: n.clone().multiplyScalar(.55 + q * .45), s: size * rr(.7, 1.25), c: new THREE.Color(cols[(rnd() * cols.length) | 0]), sh: shade });
-    }
-  };
-  const greens = [['#6f9a35', '#86ab3b', '#5b8a37'], ['#4f8240', '#689745', '#7fa544'], ['#93a83a', '#a9b545', '#7b9a37']];
+  const leaves: Leaf[] = [], cluster = clusterInto(leaves);
   const solid: THREE.BufferGeometry[] = [], cast: THREE.BufferGeometry[] = [];
   TREES.forEach((t, i) => {
     const h = t.r * 1.25 + 1.6, curve = new THREE.CatmullRomCurve3([new THREE.Vector3(t.x, -.1, t.z), new THREE.Vector3(t.x + rr(-.2, .2), h * .4, t.z), new THREE.Vector3(t.x + rr(-.4, .4), h, t.z)]);
@@ -83,21 +108,7 @@ export function buildWorld(scene: THREE.Scene) {
   for (let i = 0; i < 46; i++) { const e = rnd(), x = e < .6 ? rr(-26, 26) : (rnd() > .5 ? 1 : -1) * rr(21, 26), z = e < .6 ? rr(-18.5, -13) : rr(-12, 13); cluster(x, .17, z, .75, 12, .13, [['#fff6e0', '#ffe07a'], ['#ffffff', '#f7e9c8'], ['#f2a13a', '#f7c65b'], ['#ee7d6a', '#ffd0bd']][i % 4], .16); }
   for (const s of [-1, 1]) for (let z = -13; z < 14; z += 1.5) cluster(s * rr(31, 33), 1, z, 1.7, 26, 1.2, greens[1], .9);
 
-  const lg = new THREE.InstancedBufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); lg.setIndex([0, 1, 2, 0, 2, 3]);
-  const L = leaves.length, at = (n: number, f: (l: Leaf) => number[]) => { const a = new Float32Array(L * n); leaves.forEach((l, i) => a.set(f(l), i * n)); return new THREE.InstancedBufferAttribute(a, n); };
-  leaves.sort((a, b) => b.p.z - a.p.z);
-  lg.setAttribute('ip', at(4, l => [l.p.x, l.p.y, l.p.z, l.s])); lg.setAttribute('inn', at(4, l => [l.n.x, l.n.y, l.n.z, rnd()])); lg.setAttribute('ic', at(3, l => [l.c.r, l.c.g, l.c.b])); lg.instanceCount = L;
-  const lm = new THREE.Mesh(lg, new THREE.ShaderMaterial({
-    uniforms: U, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `uniform float time; uniform vec3 sun; attribute vec4 ip, inn; attribute vec3 ic; varying vec2 u; varying vec3 vC; varying float vL, vF;
-      void main(){ u=position.xy+.5; float a=inn.w*6.28+sin(time*1.3+ip.x+ip.y)*.07; vec2 q=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*ip.w;
-        vec3 c=ip.xyz; c.x+=sin(time*.9+ip.x*.4+ip.z)*.035*ip.y*.4;
-        vec4 v=viewMatrix*vec4(c,1.); vF=smoothstep(1.2*ip.w,3.*ip.w,-v.z); v.xy+=q; gl_Position=projectionMatrix*v;
-        vec3 n=normalize(inn.xyz+vec3(0.,.12,0.)); vL=dot(n,sun)*length(inn.xyz)+(inn.w-.5)*.45; vC=ic; }`,
-    fragmentShader: `uniform sampler2D leaf; uniform vec3 tl, ts; uniform float lamp; varying vec2 u; varying vec3 vC; varying float vL, vF;
-      void main(){ vec4 t=texture2D(leaf,u); if(t.a*vF<.35) discard; float k=smoothstep(-.02,.4,vL+(t.r-.6)*.5);
-        vec3 c=mix(vC*vec3(.36,.52,.56)*ts,vC*1.05*tl,k); c=mix(c,(vC*vec3(1.35,1.25,.95)+.05)*tl,smoothstep(.5,.85,vL+(t.r-.6)*.5)*.75); c+=vC*vec3(1.,.72,.38)*lamp*.22*k; gl_FragColor=vec4(c,smoothstep(.3,.6,t.a)); }`,
-  })); lm.frustumCulled = false; scene.add(lm);
+  scene.add(leafMesh(leaves));
 
   // ---- Häuserzeile
   const fc = facades(), fm = paint({ map: fc.map, glow: fc.glow, noShade: true, rough: .12 }), houses: THREE.BufferGeometry[] = [], roofs: THREE.BufferGeometry[] = [];
@@ -128,7 +139,6 @@ export function buildWorld(scene: THREE.Scene) {
   // Fahrrad
   for (const s of [-.5, .5]) add(col(new THREE.TorusGeometry(.32, .025, 6, 20).translate(-5.6 + s, .33, -14.4), '#30373d'));
   for (const [a, b, c, d] of [[-.5, .33, -.1, .75], [-.1, .75, .35, .72], [-.1, .3, .35, .72], [-.1, .3, -.5, .33], [-.1, .3, -.15, .85], [.5, .33, .32, .9]]) { const l = Math.hypot(c - a, d - b); add(col(new THREE.CylinderGeometry(.022, .022, l, 6).rotateZ(-Math.atan2(c - a, d - b)).translate(-5.6 + (a + c) / 2, (b + d) / 2, -14.4), '#3e9d96')); }
-  const norm = (g: THREE.BufferGeometry) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'uv'].includes(k)) g.deleteAttribute(k); return g; };
   scene.add(new THREE.Mesh(mergeGeometries(solid.map(norm))!, paint({ double: true })));
   const cs = new THREE.Mesh(mergeGeometries(cast.map(norm))!, flatShadow()); cs.frustumCulled = false; scene.add(cs);
 
@@ -138,5 +148,10 @@ export function buildWorld(scene: THREE.Scene) {
     { skin: '#8d5638', hair: '#231a1c', style: 'afro', shirt: '#e8684a', trim: '#ffe8c0', shorts: '#4c4a63', socks: '#ffffff', shoes: '#fff4dc' },
     { skin: '#f0bd94', hair: '#b4562c', style: 'bob', shirt: '#7eb5c4', trim: '#ffffff', shorts: '#8b5a48', socks: '#ffffff', shoes: '#33535f' }];
   [[-19.4, 0], [-18.5, 1], [-9.6, 2], [3.2, 0], [4.1, 2], [12.4, 1]].forEach(([x, k]) => { const f = new Kid(looks[k]); f.root.position.set(x, 0, -14.3); f.sit(); scene.add(f.root); fans.push(f); });
-  return { grass: gg, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) };
+  // Orte: der Hinterhof entsteht erst, wenn er gebraucht wird
+  const park = { group: scene, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) as Life, mask: U.mask.value }; let yard: typeof park | null = null;
+  const world = { grass: gg, fans, life: park.life, place(i: number) { if (i && !yard) yard = buildYard(root, fc, looks); const p = i ? yard! : park; scene.visible = !i; if (yard) yard.group.visible = !!i; U.mask.value = p.mask; world.fans = p.fans; world.life = p.life; } };
+  return world;
 }
+export type Life = { update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean): void };
+export const tools = { col, box, cyl, ball, norm, clusterInto, leafMesh, greens };

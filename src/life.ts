@@ -4,7 +4,13 @@ import { U, paint, flatShadow } from './paint'; import { Kid, Look } from './kid
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const tint = (g: THREE.BufferGeometry, c: string) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
 const egg = (x: number, y: number, z: number, a: number, b: number, c: number, col: string) => tint(new THREE.SphereGeometry(1, 10, 8).scale(a, b, c).translate(x, y, z), col);
-export function buildLife(scene: THREE.Scene, carGeo: THREE.BufferGeometry[]) {
+export function lights(bp: number[], bc: number[], bs: number[], wire: number[]) {
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); lg.setAttribute('col', new THREE.Float32BufferAttribute(bc, 3)); lg.setAttribute('s', new THREE.Float32BufferAttribute(bs, 1));
+  const bulbs = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: `attribute vec3 col; attribute float s; varying vec3 c; varying float k; uniform float lamp, vh; void main(){ c=col; k=s; vec4 v=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v; gl_PointSize=(s>2.?3.4*lamp:.75)*projectionMatrix[1][1]*vh*.5/-v.z; }`, fragmentShader: `varying vec3 c; varying float k; uniform float lamp; void main(){ float d=length(gl_PointCoord-.5)*2.; if(k>2.) gl_FragColor=vec4(c,pow(max(0.,1.-d),2.)*.6*lamp); else { float b=smoothstep(.3,.22,d); gl_FragColor=vec4(mix(c*.8,mix(c,vec3(1.),.55),lamp),max(b,pow(max(0.,1.-d),2.)*.7*lamp)); } }` })); bulbs.frustumCulled = false; bulbs.renderOrder = 4;
+  const wg2 = new THREE.BufferGeometry(); wg2.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); const g = new THREE.Group(); g.add(bulbs, new THREE.LineSegments(wg2, new THREE.LineBasicMaterial({ color: '#3a3a3a' }))); return g;
+}
+export const parts = { tint, egg };
+export function buildLife(scene: THREE.Object3D, carGeo: THREE.BufferGeometry[]) {
   const mat = paint({ double: true }), sh = flatShadow(), both = (g: THREE.BufferGeometry, p: THREE.Object3D) => { p.add(new THREE.Mesh(g, mat), new THREE.Mesh(g, sh)); for (const c of p.children) c.frustumCulled = false; };
   // Auto fährt die Straße entlang
   const car = new THREE.Group(); both(mergeGeometries(carGeo)!, car); scene.add(car); let carX = -60, carDir = 1;
@@ -26,9 +32,7 @@ export function buildLife(scene: THREE.Scene, carGeo: THREE.BufferGeometry[]) {
   const bp: number[] = [], bc: number[] = [], bs: number[] = [], wire: number[] = [], P = [-23, -14, -4.5, 7, 15, 25], C = [[1, .82, .45], [1, .55, .4], [.55, .95, .8], [1, .92, .7]];
   for (let i = 0; i < P.length - 1; i++) { const n = Math.round((P[i + 1] - P[i]) * 1.6); let o: number[] | null = null; for (let k = 0; k <= n; k++) { const t = k / n, q = [P[i] + (P[i + 1] - P[i]) * t, 3.5 - Math.sin(t * Math.PI) * .85, -14.9]; if (o) wire.push(...o, ...q); o = q; if (k && k < n) { bp.push(q[0], q[1] - .1, q[2]); bc.push(...C[(k + i) % 4]); bs.push(1); } } }
   for (const x of [-18, -8.5, 1.5, 11.5, 21]) { bp.push(x, 3.6, -19.3); bc.push(1, .8, .45); bs.push(9); }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); lg.setAttribute('col', new THREE.Float32BufferAttribute(bc, 3)); lg.setAttribute('s', new THREE.Float32BufferAttribute(bs, 1));
-  const bulbs = new THREE.Points(lg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: `attribute vec3 col; attribute float s; varying vec3 c; varying float k; uniform float lamp, vh; void main(){ c=col; k=s; vec4 v=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v; gl_PointSize=(s>2.?3.4*lamp:.75)*projectionMatrix[1][1]*vh*.5/-v.z; }`, fragmentShader: `varying vec3 c; varying float k; uniform float lamp; void main(){ float d=length(gl_PointCoord-.5)*2.; if(k>2.) gl_FragColor=vec4(c,pow(max(0.,1.-d),2.)*.6*lamp); else { float b=smoothstep(.3,.22,d); gl_FragColor=vec4(mix(c*.8,mix(c,vec3(1.),.55),lamp),max(b,pow(max(0.,1.-d),2.)*.7*lamp)); } }` })); bulbs.frustumCulled = false; bulbs.renderOrder = 4;
-  const wg2 = new THREE.BufferGeometry(); wg2.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); scene.add(bulbs, new THREE.LineSegments(wg2, new THREE.LineBasicMaterial({ color: '#3a3a3a' })));
+  scene.add(lights(bp, bc, bs, wire));
 
   return { birds, dog: D, walkers, update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean) {
     carX += carDir * dt * 6.5; if (Math.abs(carX) > 62) { carDir = -Math.sign(carX); carX = carDir * -62; } car.position.set(carX, 0, carDir > 0 ? -25.2 : -23.4); car.rotation.y = carDir > 0 ? 0 : Math.PI; car.position.y = Math.abs(Math.sin(carX * 1.7)) * .015;

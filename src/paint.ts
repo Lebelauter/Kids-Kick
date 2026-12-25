@@ -4,7 +4,10 @@ import { strokeTile, shadeMask, leafCard, MASK } from './textures';
 
 export const SUN = new THREE.Vector3(-.8, .5, -.22).normalize();       // wirft die langen Schatten
 export const SHADOW = new THREE.Vector2(-SUN.x / SUN.y, -SUN.z / SUN.y); // Schattenversatz pro Meter Höhe
-export const PITCH = { x: 18, z: 11.5, goalW: 2.1, goalH: 2.05, goalD: 1.6 };
+// wx/wz: äußerste Ballposition (Park: Hecke, Hof: Bande); yard: Banden, von denen der Ball zurückprallt
+export const PITCH = { x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false, goalW: 2.1, goalH: 2.05, goalD: 1.6 };
+export const PLACES = [{ name: 'Park', x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false }, { name: 'Hinterhof', x: 13.5, z: 7.8, wx: 13.66, wz: 7.65, yard: true }];
+export function setPitch(i: number) { const { name, ...p } = PLACES[i]; Object.assign(PITCH, p); U.yard.value = p.yard ? 1 : 0; }
 
 export const TREES = [
   { x: -23, z: -15.5, r: 3.2 }, { x: -14, z: -17.4, r: 2.7 }, { x: -4.5, z: -15.6, r: 3.1 }, { x: 7, z: -17.6, r: 2.6 },
@@ -13,7 +16,7 @@ export const TREES = [
 export const U = {
   time: { value: 0 }, tile: { value: null as any }, mask: { value: null as any }, leaf: { value: null as any },
   sun: { value: new THREE.Vector3(-.62, .62, .48).normalize() }, sh: { value: SHADOW }, focus: { value: new THREE.Vector2() },
-  tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 },
+  tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 }, yard: { value: 0 },
 };
 // Tageszeiten: Lichtfarbe, Schattenfarbe, Himmel, Schattenlänge, Lampen
 export interface Mood { name: string; tl: [number, number, number]; ts: [number, number, number]; sky: [string, string, string]; len: number; lamp: number; night: number; glow: [number, number, number] }
@@ -27,8 +30,8 @@ export function setMood(i: number) { const m = MOODS[i], base = -SUN.x / SUN.y; 
 export function initPaint() { U.tile.value = strokeTile(); U.mask.value = shadeMask(TREES, SHADOW); U.leaf.value = leafCard(); }
 
 export const COMMON = /* glsl */`
-uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp;
-vec3 lampAt(vec3 w){ if(lamp<=0.) return vec3(0.); float s=0.; for(int i=0;i<5;i++){ vec2 d=w.xz-vec2(-18.+float(i)*9.75,-19.4); s+=exp(-dot(d,d)/13.); } float z=w.z+13.4; vec2 q=w.xz/vec2(17.,10.); return lamp*(vec3(1.,.72,.38)*(s*.95+exp(-z*z/7.)*.42)+vec3(.82,.80,.66)*.42*exp(-dot(q,q)*dot(q,q)*.6)); }
+uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp, yard;
+vec3 lampAt(vec3 w){ if(lamp<=0.) return vec3(0.); if(yard>.5){ float s=0.; for(int i=0;i<4;i++){ vec3 d=w-vec3(-12.+float(i)*8.,3.,-7.); s+=exp(-dot(d,d)/9.); } vec2 q=w.xz/vec2(13.,8.); return lamp*(vec3(1.,.72,.38)*(s*.9+exp(-pow(w.z+7.,2.)/9.)*.3)+vec3(.95,.80,.56)*.5*exp(-dot(q,q)*dot(q,q)*.5)); } float s=0.; for(int i=0;i<5;i++){ vec2 d=w.xz-vec2(-18.+float(i)*9.75,-19.4); s+=exp(-dot(d,d)/13.); } float z=w.z+13.4; vec2 q=w.xz/vec2(17.,10.); return lamp*(vec3(1.,.72,.38)*(s*.95+exp(-z*z/7.)*.42)+vec3(.82,.80,.66)*.42*exp(-dot(q,q)*dot(q,q)*.6)); }
 vec2 sway(vec2 p){ return vec2(sin(time*.7+p.y*.4)+.5*sin(time*1.7+p.x*.6), cos(time*.6+p.x*.5))*.0011; }
 vec2 maskAt(vec2 p){ return texture2D(mask, p/${MASK.toFixed(1)}+.5+sway(p)).rg; }
 float litAt(vec2 p){ return smoothstep(.42,.58, maskAt(p).r); }

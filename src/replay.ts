@@ -36,6 +36,6 @@ export class Replay {
     const tx = this.cut ? lerp(p.x, s * PITCH.x, .35) : lerp(k.x * .55 + p.x * .45, p.x, a * .5), ty = this.cut ? Math.max(.8, p.y * .5 + .5) : Math.max(.85, p.y * .45 + .5), tz = this.cut ? p.z * .6 : lerp(k.z, p.z, .4);
     if (first) { this.fx = tx; this.fy = ty; this.fz = tz; } this.fx = lerp(this.fx, tx, e); this.fy = lerp(this.fy, ty, e); this.fz = lerp(this.fz, tz, e);
     out.set(this.fx + Math.sin(w * 1.3) * .035, this.fy + Math.sin(w * 1.9) * .025, this.fz);
-    if (this.cut) { cam.position.set(s * (PITCH.x + 4.6), 2.1 + Math.sin(w * 1.1) * .03, 3.6 + this.fz * .3); cam.fov = 38; } else { cam.position.set(this.fx - s * 1.6 + Math.sin(w * .9) * .05, 1.35 + Math.sin(w * 1.4) * .03, this.fz + lerp(6.4, 5.4, smoothstep(this.t, this.shot - .6, this.shot))); cam.fov = cam.aspect < 1 ? 42 : 32; }
+    if (this.cut) { cam.position.set(s * (PITCH.x + 4.6), 2.1 + Math.sin(w * 1.1) * .03, 3.6 + this.fz * .3); cam.fov = 38; } else { cam.position.set(this.fx - s * 1.6 + Math.sin(w * .9) * .05, 1.35 + Math.sin(w * 1.4) * .03, this.fz + lerp(6.4, 5.4, smoothstep(this.t, this.shot - .6, this.shot))); cam.fov = cam.aspect < 1 ? 42 : 32; const lim = PITCH.wz - .2; if (PITCH.yard && cam.position.z > lim) { const d0 = cam.position.z - this.fz, d1 = Math.max(2.6, lim - this.fz); cam.position.z = this.fz + d1; cam.fov = Math.min(68, 2 * Math.atan(Math.tan(cam.fov * Math.PI / 360) * d0 / d1) * 180 / Math.PI); } }
   }
 }

@@ -29,7 +29,7 @@ export class Player {
   constructor(public id: number, public team: number, public gk: boolean, public home: [number, number]) {}
   get speed() { return Math.hypot(this.v.x, this.v.z); }
 }
-export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step' | 'air' | 'trick'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
+export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step' | 'air' | 'trick' | 'wall'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
 export type Btn = 'shoot' | 'pass' | 'thru' | 'chip' | 'dash' | 'trick';
 export type TrickKind = 'step' | 'tunnel' | 'lob';
 export interface Trick { k: TrickKind; t: number; dx: number; dz: number; side: number; foe: Player | null; ok: boolean; done: boolean }
@@ -44,10 +44,11 @@ export class Match {
   chaser: (Player | null)[] = [null, null]; stats = { pass: [0, 0], ok: [0, 0], shot: [0, 0], save: [0, 0], tackle: [0, 0], head: [0, 0], volley: [0, 0], bike: [0, 0], airGoal: [0, 0], trick: [0, 0], fooled: [0, 0] };
   private buf: { b: 'shoot' | 'pass' | 'thru' | 'chip' | 'trick'; pow: number; t: number } | null = null; private netSnd = false; private headBall = true; private swapT = 0; private teamT = 0; private marks = new Map<Player, Player>(); private n = new V3(); private passer: Player | null = null; private shotT = 9;
   constructor(public goals: Goal[]) {
-    const H: [number, number][] = [[-17, 0], [-10, 0], [-5, -5.5], [-4, 5.5]];
-    for (const t of [0, 1]) H.forEach(([x, z], i) => this.pl.push(new Player(this.pl.length, t, i === 0, [t ? -x : x, t ? -z : z])));
-    this.kickoff(0);
+    for (const t of [0, 1]) for (let i = 0; i < 4; i++) this.pl.push(new Player(this.pl.length, t, i === 0, [0, 0]));
+    this.layout(); this.kickoff(0);
   }
+  /** Startplätze passend zur Platzgröße; nach setPitch aufrufen */
+  layout() { const H = [[-17, 0], [-10, 0], [-5, -5.5], [-4, 5.5]], kx = PITCH.x / 18, kz = PITCH.z / 11.5; for (const p of this.pl) { const [x, z] = H[p.id % 4], s = this.side(p.team); p.home = [s * x * kx, s * z * kz]; } }
   side(t: number) { return t ? -1 : 1; }                         // Angriffsrichtung
   lv(t: number) { return t === 1 ? this.level : MATES; }
   start(level: number) { this.level = LEVELS[level]; this.auto = false; this.score = [0, 0]; this.log = []; this.time = DURATION; this.golden = false; for (const k of Object.values(this.stats)) k[0] = k[1] = 0; this.kickoff(0); }
@@ -111,7 +112,7 @@ export class Match {
   }
 
   // ---------- Vorhersage
-  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; o.set(clamp(b.p.x + b.v.x * s, -21, 21), 0, clamp(b.p.z + b.v.z * s, -13, 13)); return o; }
+  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
   private tmp = new V3();
   intercept(p: Player) {
     const sp = 6.6 * (p.team ? this.level.speed : 1), y0 = this.ball.p.y, vy = this.ball.v.y;
@@ -137,8 +138,8 @@ export class Match {
     const b = this.ball, s = this.side(p.team), at = new V3(); let t = .5, v0 = 10;
     for (let i = 0; i < 3; i++) {
       const lead = kind === 'pass' ? t * .85 : t * .5; at.set(m.p.x + m.v.x * lead, 0, m.p.z + m.v.z * lead);
-      if (kind === 'thru') { const room = Math.max(0, 15.2 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
-      at.x = clamp(at.x, -17.3, 17.3); at.z = clamp(at.z, -11, 11); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + 5 * d), 7.5, 17); t = d / (v0 * .82); }
+      if (kind === 'thru') { const room = Math.max(0, PITCH.x - 2.8 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
+      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + 5 * d), 7.5, 17); t = d / (v0 * .82); }
     }
     const err = (rand() - .5) * (this.human(p) ? .03 : this.lv(p.team).aim * .7), a = Math.atan2(at.z - b.p.z, at.x - b.p.x) + err, d = d2(at, b.p);
     this.headBall = rand() < .45; if (kind === 'chip') { v0 = d / t * 1.04; b.v.set(Math.cos(a) * v0, G * t / 2 - b.p.y / t, Math.sin(a) * v0); } else b.v.set(Math.cos(a) * v0, .4, Math.sin(a) * v0);
@@ -192,9 +193,9 @@ export class Match {
     if (poss === t) { // Freilaufen: beste von mehreren Stellen
       if (p.run > 0) return; const c = this.owner?.p ?? b.p, i = p.id % 4; let bs = -99, bx = 0, bz = 0; const base = [0, -3.5, 5, 3][i] + (this.owner?.gk ? 5.5 : 0), lane = i === 1 ? 0 : i === 2 ? -1 : 1;
       for (let k = 0; k < 12; k++) {
-        const x = k ? clamp(c.x + s * (base + (rand() - .4) * 7), -15.5, 15.5) : p.spot.x, z = k ? clamp(lane * s * (rand() * 6.5 + 2.2) + (i === 1 ? (rand() - .5) * 9 : 0), -10, 10) : p.spot.z; this.tmp.set(x, 0, z); const q = this.tmp;
-        let v = Math.min(this.open(q, t), 4.5) * .5 + this.lane(c, q, t) * 2.4 + x * s * .07 - Math.abs(Math.hypot(x - c.x, z - c.z) - 7) * .24 - d2(p.p, q) * .1 + (k ? 0 : .35);
-        for (const m of this.pl) if (m.team === t && m !== p && d2(m.spot, q) < 4.5) v -= 1.3; if (x * s > 9) v += (1 - Math.abs(z) / 10) * .8; if (v > bs) { bs = v; bx = x; bz = z; }
+        const x = k ? clamp(c.x + s * (base + (rand() - .4) * 7), 2.5 - PITCH.x, PITCH.x - 2.5) : p.spot.x, z = k ? clamp((lane * s * (rand() * 6.5 + 2.2) + (i === 1 ? (rand() - .5) * 9 : 0)) * PITCH.z / 11.5, 1.5 - PITCH.z, PITCH.z - 1.5) : p.spot.z; this.tmp.set(x, 0, z); const q = this.tmp;
+        let v = Math.min(this.open(q, t), 4.5) * .5 + this.lane(c, q, t) * 2.4 + x * s * .07 - Math.abs(Math.hypot(x - c.x, z - c.z) - (PITCH.yard ? 5 : 7)) * .24 - d2(p.p, q) * .1 + (k ? 0 : .35);
+        for (const m of this.pl) if (m.team === t && m !== p && d2(m.spot, q) < 4.5) v -= 1.3; if (x * s > PITCH.x / 2) v += (1 - Math.abs(z) / 10) * .8; if (v > bs) { bs = v; bx = x; bz = z; }
       }
       p.call = !this.auto && t === 0 && this.owner && this.open(p.p, t) > 2.6 && this.lane(c, p.p, t) > .75 ? .7 : 0; return this.go(p, bx, bz, d2(p.p, this.tmp.set(bx, 0, bz)) > 3);
     }
@@ -220,7 +221,7 @@ export class Match {
     if (p.ownT > .3 && Math.abs(p.p.z) > 3.8 && dg < 17 && rand() < .4) { const c = mates.find(m => Math.abs(m.p.z) < 5 && (s * PITCH.x - m.p.x) * s < 11 && (s * PITCH.x - m.p.x) * s > 2 && this.open(m.p, t) > .8); if (c) return this.pass(p, c, 'chip'); }
     if (p.ownT > .35) { let b: Player | null = null, bs = 0; for (const m of mates) { const d = d2(m.p, p.p); if (d < 2.5) continue; const v = this.lane(p.p, m.p, t) * 2 + Math.min(4, this.open(m.p, t)) * .45 + (m.p.x - p.p.x) * s * .13 - d * .04; if (v > bs) { bs = v; b = m; } }
       if (b && this.lane(p.p, b.p, t) > .35 && rand() < (pr < 1.7 ? .5 : pr < 3 ? .16 : .035) * smoothstep(bs, 1.2, 3.4)) { const run = (b.p.x * s) < 9 && this.open(this.tmp.set(b.p.x + s * 4, 0, b.p.z), t) > 3; return this.pass(p, b, run && rand() < .4 ? 'thru' : 'pass'); } }
-    let bs = -99, bx = s, bz = 0; const ga = Math.atan2(-p.p.z, s * (PITCH.x - 1.5) - p.p.x); for (let i = -4; i <= 4; i++) { const a = ga + i * .42, x = Math.cos(a), z = Math.sin(a); this.tmp.set(p.p.x + x * 2.4, 0, p.p.z + z * 2.4); let v = Math.cos(i * .42) * 1.7 + Math.min(3, this.open(this.tmp, t)) * .85 + (x * Math.sin(p.head) + z * Math.cos(p.head)) * .5; if (Math.abs(this.tmp.z) > 11.5 || Math.abs(this.tmp.x) > 17.5) v -= 3; if (v > bs) { bs = v; bx = x; bz = z; } }
+    let bs = -99, bx = s, bz = 0; const ga = Math.atan2(-p.p.z, s * (PITCH.x - 1.5) - p.p.x); for (let i = -4; i <= 4; i++) { const a = ga + i * .42, x = Math.cos(a), z = Math.sin(a); this.tmp.set(p.p.x + x * 2.4, 0, p.p.z + z * 2.4); let v = Math.cos(i * .42) * 1.7 + Math.min(3, this.open(this.tmp, t)) * .85 + (x * Math.sin(p.head) + z * Math.cos(p.head)) * .5; if (Math.abs(this.tmp.z) > PITCH.z || Math.abs(this.tmp.x) > PITCH.x - .5) v -= 3; if (v > bs) { bs = v; bx = x; bz = z; } }
     if (p.ownT > .3 && pr < 2.1 && L.trick && rand() < L.trick) { const f = this.trickFor(p, bx, bz); if (f.foe && !f.foe.gk && this.doTrick(p, bx, bz)) return; }
     this.go(p, p.p.x + bx * 4, p.p.z + bz * 4, pr > 2.6 && dg > 7);
   }
@@ -280,7 +281,7 @@ export class Match {
       if (own && p.gk) p.head += wrap(this.side(p.team) * Math.PI / 2 - p.head) * Math.min(1, dt * 8);
       const face = p.gk && !own || (!own && !this.human(p) && p.speed < 3); let h = p.head; if (face) h = Math.atan2(b.p.x - p.p.x, b.p.z - p.p.z); else if (p.speed > .5 && !(p.gk && own)) h = Math.atan2(p.v.x, p.v.z); if (p.poke < 0 && p.stun <= 0) p.head += wrap(h - p.head) * Math.min(1, dt * (face ? 8 : 15));
     }
-    p.p.x = clamp(p.p.x + p.v.x * dt, -20.5, 20.5); p.p.z = clamp(p.p.z + p.v.z * dt, -13, 13);
+    { const wx = PITCH.wx - .1, wz = PITCH.wz + (PITCH.yard ? -.1 : .1); p.p.x = clamp(p.p.x + p.v.x * dt, -wx, wx); p.p.z = clamp(p.p.z + p.v.z * dt, -wz, wz); }
     for (const s of [-1, 1]) for (const z of [-PITCH.goalW, PITCH.goalW]) { const dx = p.p.x - s * PITCH.x, dz = p.p.z - z, d = Math.hypot(dx, dz); if (d < .3) { p.p.x += dx / d * (.3 - d); p.p.z += dz / d * (.3 - d); } }
     if (Math.abs(p.p.x) > PITCH.x && Math.abs(p.p.z) < 2.5 && Math.abs(p.prev.z) >= 2.5) p.p.z = Math.sign(p.prev.z) * 2.5; // am Tor vorbei statt hindurch
     if (Math.abs(p.p.x) > PITCH.x - .1 && Math.abs(p.p.z) < 2.5 || p.gk && Math.abs(p.p.x) > PITCH.x - .35) p.p.x = Math.sign(p.p.x) * (PITCH.x - (p.gk ? .35 : .1)); // nicht ins Netz laufen
@@ -352,7 +353,11 @@ export class Match {
       g.step(dt);
     }
     if (!b.in && !this.owner && Math.abs(b.p.x) > PITCH.x && Math.abs(b.p.z) < 3) b.v.z += (Math.sign(b.p.z) || 1) * 9 * dt; // hinter dem Tor rollt der Ball seitlich heraus
-    if (!b.in) { if (Math.abs(b.p.x) > 20.6) { b.p.x = Math.sign(b.p.x) * 20.6; b.v.x *= -.5; } if (Math.abs(b.p.z) > 12.9) { b.p.z = Math.sign(b.p.z) * 12.9; b.v.z *= -.5; } } // Hecke statt Aus
+    if (!b.in) { // Hecke bzw. Bande statt Aus
+      const { wx, wz, yard } = PITCH, e = yard ? .74 : .5, hit = (v: number) => { if (yard && Math.abs(v) > 2.2 && !this.owner) this.emit('wall', b.p, { pow: Math.abs(v) }); };
+      if (Math.abs(b.p.x) > wx && !(yard && Math.abs(b.p.z) < PITCH.goalW && b.p.y < PITCH.goalH)) { const s = Math.sign(b.p.x); b.p.x = s * wx; if (b.v.x * s > 0) { hit(b.v.x); b.v.x *= this.owner ? 0 : -e; b.curl = 0; } }
+      if (Math.abs(b.p.z) > wz) { const s = Math.sign(b.p.z); b.p.z = s * wz; if (b.v.z * s > 0) { hit(b.v.z); b.v.z *= this.owner ? 0 : -e; b.curl = 0; } }
+    }
   }
   /** Ablauf nach Toren; dt = echte Zeit */
   flow(dt: number) {

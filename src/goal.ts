@@ -6,7 +6,7 @@ const LEN = Math.hypot(H, D), NX = H / LEN, NY = D / LEN;
 
 export interface Net { d: Float32Array; p: THREE.Vector3; a: number }
 export class Goal {
-  group = new THREE.Group(); d = new Float32Array(NU * NV); v = new Float32Array(NU * NV);
+  group = new THREE.Group(); private frame = new THREE.Group(); private x0 = PITCH.x; d = new Float32Array(NU * NV); v = new Float32Array(NU * NV);
   private p = new Float32Array(NU * NV * 3); private pull = new THREE.Vector3(); private pullA = 0;
   private geo = new THREE.BufferGeometry(); private A: Float32Array; private Bb: Float32Array; private segs: [number, number][] = [];
   private sideP = new Float32Array(2 * NS * NV * 3);
@@ -15,7 +15,7 @@ export class Goal {
     const bar = (a: THREE.Vector3, b: THREE.Vector3, t: number, col: string) => {
       const l = a.distanceTo(b), g = new THREE.BoxGeometry(t, l + t, t), c = new THREE.Color(col);
       g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 24 }, () => [c.r, c.g, c.b]).flat(), 3));
-      for (const m of [wood, sh]) { const o = new THREE.Mesh(g, m); o.position.copy(a).lerp(b, .5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); this.group.add(o); }
+      for (const m of [wood, sh]) { const o = new THREE.Mesh(g, m); o.position.copy(a).lerp(b, .5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); this.frame.add(o); }
     };
     const P = (px: number, y: number, z: number) => new THREE.Vector3(x + side * px, y, z);
     bar(P(0, 0, -W), P(0, H, -W), .11, '#e9e4d2'); bar(P(0, 0, W), P(0, H, W), .11, '#e9e4d2'); bar(P(0, H, -W), P(0, H, W), .11, '#f1ecdb');
@@ -36,8 +36,10 @@ export class Goal {
         void main(){ vec3 p=mix(position,b,e.x); vec3 t=normalize(b-position+1e-5), V=normalize(cameraPosition-p); float dist=length(cameraPosition-p);
         w=p+normalize(cross(t,V))*e.y*max(.0075,dist*.00052); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
       fragmentShader: COMMON + `varying vec3 w; void main(){ gl_FragColor=vec4(mix(vec3(.66,.78,.72),vec3(1.,.98,.88),litAt(w.xz+sh*w.y))*(mix(ts,tl,.5)+lampAt(w)*.6),.8); }`,
-    })); net.frustumCulled = false; net.renderOrder = 3; this.group.add(net); scene.add(this.group); this.rebuild();
+    })); net.frustumCulled = false; net.renderOrder = 3; this.group.add(net); this.group.add(this.frame); scene.add(this.group); this.rebuild();
   }
+  /** nach setPitch: Tor an die neue Torlinie stellen */
+  move() { this.frame.position.x = this.side * (PITCH.x - this.x0); this.load(null); this.rebuild(); }
   /** Abstand zur Netzebene; > 0 = Ball beult das Netz aus */
   depth(p: THREE.Vector3) { return ((p.x * this.side - PITCH.x) * NX + (p.y - H) * NY); }
   normal(o: THREE.Vector3) { return o.set(NX * this.side, NY, 0); }
