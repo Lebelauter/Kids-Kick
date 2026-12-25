@@ -72,7 +72,7 @@ function start() {
 
   const rep = new Replay(kids, goals, ballMesh, ballSh), HOME = canvas.parentElement!;
   // ---------- Anzeigen
-  let shake = 0, warp = 1, brushOn = true, paused = false, level = 1, menu = true, mood = 1, repMode = 0;
+  let shake = 0, warp = 1, brushOn = true, paused = false, level = 1, menu = true, fps = 0, mood = 1, repMode = 0;
   const load = (k: string, d: number, max: number) => { try { return clamp(+(localStorage.getItem('kk-' + k) ?? d) | 0, 0, max); } catch { return d; } }, store = (k: string, v: number) => { try { localStorage.setItem('kk-' + k, '' + v); } catch {} };
   level = load('level', 1, 2); mood = load('mood', 1, 3); repMode = load('replay', 0, 2); brushOn = !load('nobrush', 0, 1); setMusic(!load('nomusic', 0, 1));
   const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch {} };
@@ -85,13 +85,16 @@ function start() {
   document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); sfx.click(); }); optUi();
   const text = (q: string, t: string) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   const toast = (t: string, c = '') => { const e = $('#toast'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'on ' + c; };
-  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); $('#go').hidden = !resume; text('#new', resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#card').hidden = false; document.body.classList.add('menu'); };
+  const NAMES = ['Kim', 'Toni', 'Robin', 'Luca', 'Sam', 'Jona', 'Mika', 'Charlie'], KIND = { head: 'Kopfball', volley: 'Volley', bike: 'Fallrückzieher' };
+  const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
+  const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
+  const card = (title: string, sub: string, resume = false) => { text('#card h1', title); text('#sub', sub); goalList(); $('#go').hidden = !resume; text('#new', resume || title !== 'Bolzplatz-Kick' ? 'Neues Spiel' : 'Anstoß!'); $('#card').hidden = false; document.body.classList.add('menu'); };
   const hideCard = () => { $('#card').hidden = true; document.body.classList.remove('menu'); };
   const levelUi = () => document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.l! === level))); levelUi();
   document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
   $('#new').onclick = () => { unlock(); menu = paused = false; if (inReplay) stopReplay(); rep.clear(); m.replays = true; m.start(level); focus.set(0, 0, 0); $('#goal').className = ''; hideCard(); sfx.whistle(1); toast('Anstoß!'); };
   $('#go').onclick = () => { unlock(); paused = false; hideCard(); };
-  const pause = () => { if (menu || paused || m.mode === 'end') return; paused = true; card('Pause', `${m.score[0]} : ${m.score[1]}`, true); }; $('#pause').onclick = pause;
+  const pause = () => { if (menu || paused || m.mode === 'end') return; paused = true; card('Pause', `${m.score[0]} : ${m.score[1]}${fps ? ` · ${fps} Bilder pro Sekunde` : ''}`, true); }; $('#pause').onclick = pause;
   document.addEventListener('visibilitychange', () => { last = performance.now(); sleep(document.hidden); if (document.hidden) pause(); });
 
   const n0 = new V3(), up = new V3(0, 0, 0);
@@ -109,7 +112,7 @@ function start() {
       else if (e.t === 'post') { sfx.post(); shake = .16; puff(p, 9, 3, 'star'); if (!again) toast('Alu!'); } else if (e.t === 'net') { sfx.net(); $('#toast').className = ''; puff(p, 26, 4.5, 'star'); }
       else if (e.t === 'tackle') { sfx.tackle(); puff(n0.set(p.x, .1, p.z), 12, 3, 'grass'); shake = .05; } else if (e.t === 'slide') { sfx.slide(); puff(n0.set(p.x, .06, p.z), 16, 3, 'grass'); } else if (e.t === 'dash') { sfx.dash(); puff(n0.set(p.x, .05, p.z), 9, 2.4, 'grass'); }
       else if (e.t === 'save') { sfx.save(); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) { toast('Parade!', e.who?.team ? 'o' : ''); buzz(25); } }
-      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0); buzz(m.scorer ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
+      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0); buzz(m.scorer ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'golden') { sfx.whistle(2); toast('Nächstes Tor gewinnt!'); }
       else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} %`); }, 900); }
     }
@@ -166,6 +169,19 @@ function start() {
   let q = 2; const Q = [{ dpr: 1, brush: 0, g: 5000 }, { dpr: 1.35, brush: 1, g: 9000 }, { dpr: 2, brush: 1, g: 15000 }];
   const resize = () => { const box = inReplay ? $('#lcd') : null, w = box ? box.clientWidth : innerWidth, h = box ? box.clientHeight : innerHeight, d = Math.min(devicePixelRatio || 1, Q[q].dpr); R.setPixelRatio(d); R.setSize(w, h, false); rt.setSize(Math.round(w * d), Math.round(h * d)); cam.aspect = w / h; U.vh.value = h * d; post.uniforms.asp.value = w / h; post.uniforms.px.value.set(1 / (w * d), 1 / (h * d)).multiplyScalar(d > 1.6 ? 1.15 : .8); world.grass.instanceCount = Q[q].g; };
   addEventListener('resize', resize); resize();
+  // Tipps im ersten Spiel: verschwinden, sobald man es gemacht hat
+  const touch = matchMedia('(pointer:coarse)').matches, TIPS: [string, () => boolean, () => boolean][] = [
+    [touch ? 'Daumen links aufs Bild: laufen' : 'Pfeiltasten oder WASD: laufen', () => true, () => Math.hypot(input.x, input.z) > .5],
+    ['PASS: flach zum Mitspieler', () => m.owner === m.ctl, () => input.held.pass && m.attacking],
+    ['SHOOT halten, loslassen: Schuss!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.shoot && m.attacking],
+    ['POKE: Ball wegspitzeln', () => m.owner?.team === 1 && !m.owner.gk, () => input.held.shoot && !m.attacking],
+    ['CHIP, dann SHOOT: Fallrückzieher!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.chip && m.attacking]];
+  let tip = load('tipps', 0, TIPS.length), tipT = 0, tipOn = 0;
+  function tips(dt: number) {
+    const el = $('#tip'), q = TIPS[tip], live = !!q && !menu && !paused && m.mode === 'play' && !inReplay; if (!live) { el.className = ''; return; }
+    tipT += dt; if (tipT < .8) { el.className = ''; return; } if (q[1]()) tipOn = 1.2; else tipOn -= dt; const on = tipOn > 0; if (on) { text('#tip', q[0]); el.className = 'paper on'; } else el.className = '';
+    if (tipT > 1.6 && q[2]() || tipT > 25) { tip++; tipT = 0; tipOn = 0; store('tipps', tip); el.className = ''; }
+  }
   let slow = 0, fpsA = 0, fpsN = 0;
 
   const mini = ($('#mini') as HTMLCanvasElement).getContext('2d')!;
@@ -177,10 +193,10 @@ function start() {
   }
   const bubbles = [...document.querySelectorAll<HTMLElement>('.call')], bub = bubbles.map(() => ({ id: -1, t: 0 }));
   function calls(dt: number) { // "PASS!"-Rufe freier Mitspieler, am Bildrand festgehalten
-    bub.forEach((b, i) => {
+    const mb = $('#fps').getBoundingClientRect(); const portrait = cam.aspect < 1; bub.forEach((b, i) => {
       b.t -= dt; const el = bubbles[i], ok = !menu && m.mode === 'play' && m.owner?.team === 0; if (b.id >= 0 && (b.t <= 0 || !ok)) { b.id = -1; b.t = 1.1 + i * .9; el.classList.remove('on'); }
       if (b.id < 0 && b.t <= 0 && ok) { const p = m.pl.find(q => q.team === 0 && !q.gk && q !== m.ctl && q.call > 0 && !bub.some(o => o.id === q.id)); if (p) { b.id = p.id; b.t = 1.15; el.classList.add('on'); } }
-      if (b.id >= 0) { n0.copy(m.pl[b.id].p); n0.y = 1.95; n0.project(cam); const x = clamp((n0.x * .5 + .5) * innerWidth, 48, innerWidth - 48), y = clamp((.5 - n0.y * .5) * innerHeight, 150, innerHeight * .7); el.style.transform = `translate(${x}px,${y}px)`; }
+      if (b.id >= 0) { n0.copy(m.pl[b.id].p); n0.y = 1.95; n0.project(cam); const x = clamp((n0.x * .5 + .5) * innerWidth, portrait ? 48 : mb.right + 48, innerWidth - 48), y = clamp((.5 - n0.y * .5) * innerHeight, portrait && x < mb.left + 175 ? mb.bottom + 58 : 110, innerHeight * .7); el.style.transform = `translate(${x}px,${y}px)`; }
     });
   }
 
@@ -219,12 +235,12 @@ function start() {
     }
     for (const G of goals) if (!inReplay && (ball.in === G.side || frame % 8 === 0)) G.rebuild();
     const pdt = inReplay ? dt * rep.speed * (rep.paused ? 0 : 1) : gdt; parts.forEach((p, i) => { p.l -= pdt; p.v.y -= 7 * pdt; p.v.multiplyScalar(1 - 1.5 * pdt); p.p.addScaledVector(p.v, pdt); if (p.p.y < .02) p.p.y = .02; p.r += p.w * pdt; M.compose(p.p, eq.setFromEuler(ee.set(p.r, p.r * .7, p.r * .4)), sc.setScalar(p.l > 0 ? p.s * Math.min(1, p.l * 3) : 0)); pm.setMatrixAt(i, M); }); pm.instanceMatrix.needsUpdate = true;
-    if (!paused && !inReplay) camera(dt, ib); calls(gdt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
+    if (!paused && !inReplay) camera(dt, ib); calls(gdt); tips(dt); if (frame % 3 === 0) minimap(); mk.quaternion.copy(cam.quaternion);
     text('#s1', '' + m.score[0]); text('#s2', '' + m.score[1]); const sec = Math.ceil(menu ? DURATION : m.time); text('#clock', m.golden ? 'Gold!' : `0${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')}`); $('#time').classList.toggle('hot', !menu && (m.golden || sec <= 10)); $('#stam').style.transform = `scaleX(${m.ctl.stam})`;
     document.body.classList.toggle('cine', !menu && m.mode !== 'play'); post.uniforms.close.value = net ? 1 : 0;
     post.uniforms.brush.value = brushOn && Q[q].brush ? 1 : 0; post.uniforms.rush.value = lerp(post.uniforms.rush.value, vis && m.ctl.speed > 7.4 ? .4 : net ? .5 * (1 - smoothstep(m.modeT, 0, .5)) : 0, 1 - Math.exp(-dt * 8));
     draw();
-    if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; $('#fps').textContent = Math.round(f) + ' fps'; fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
+    if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   m.demo(); card('Bolzplatz-Kick', '4 gegen 4, zwei Minuten. Bei Gleichstand gewinnt das nächste Tor.');
   (window as any).__g = { V3, scene, m, kids, rep, measure, life: world.life, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
