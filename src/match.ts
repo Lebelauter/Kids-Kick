@@ -1,9 +1,10 @@
 // Spiellogik 4 gegen 4: Spieler, Ball, Torwart, KI. Ohne Grafik und DOM, daher auch als schneller Test lauffähig.
 import * as THREE from 'three';
 import { PITCH, WET, puddle } from './paint';
+import { Shootout } from './penalty';
 import type { Goal } from './goal';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
-export const BALL_R = .15; const G = 9.81, rand = Math.random;
+export const BALL_R = .15; export const G = 9.81, rand = Math.random;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), d2 = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export interface Level { name: string; speed: number; react: number; poke: number; slide: number; aim: number; save: number; gkReact: number; fool: number; trick: number }
@@ -29,7 +30,7 @@ export class Player {
   constructor(public id: number, public team: number, public gk: boolean, public home: [number, number]) {}
   get speed() { return Math.hypot(this.v.x, this.v.z); }
 }
-export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step' | 'air' | 'trick' | 'wall' | 'splash'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
+export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'elfer' | 'step' | 'air' | 'trick' | 'wall' | 'splash'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
 export type Btn = 'shoot' | 'pass' | 'thru' | 'chip' | 'dash' | 'trick';
 export type TrickKind = 'step' | 'tunnel' | 'lob';
 export interface Trick { k: TrickKind; t: number; dx: number; dz: number; side: number; foe: Player | null; ok: boolean; done: boolean }
@@ -40,7 +41,7 @@ export class Match {
   pl: Player[] = []; ball = { p: new V3(0, BALL_R, 0), prev: new V3(), v: new V3(), curl: 0, in: 0 }; ev: Ev[] = [];
   owner: Player | null = null; target: Player | null = null; targetT = 0; last = 0; ctl!: Player; auto = true; level = LEVELS[1];
   stick = { x: 0, z: 0 }; held: Record<Btn, boolean> = { shoot: false, pass: false, thru: false, chip: false, dash: false, trick: false };
-  mode: 'play' | 'net' | 'banner' | 'replay' | 'end' = 'play'; replays = false; clock = 0; shotClock = -9; shooter: Player | null = null; shotKind: AirKind | null = null; modeT = 0; score = [0, 0]; time = DURATION; golden = false; scorer = 0; goalSide = 1; log: { team: number; who: Player | null; kind: AirKind | null; own: boolean; t: number }[] = []; freeze = 0;
+  mode: 'play' | 'net' | 'banner' | 'replay' | 'end' | 'pen' = 'play'; pen: Shootout | null = null; replays = false; clock = 0; shotClock = -9; shooter: Player | null = null; shotKind: AirKind | null = null; modeT = 0; score = [0, 0]; time = DURATION; scorer = 0; goalSide = 1; log: { team: number; who: Player | null; kind: AirKind | null; own: boolean; t: number }[] = []; freeze = 0;
   chaser: (Player | null)[] = [null, null]; stats = { pass: [0, 0], ok: [0, 0], shot: [0, 0], save: [0, 0], tackle: [0, 0], head: [0, 0], volley: [0, 0], bike: [0, 0], airGoal: [0, 0], trick: [0, 0], fooled: [0, 0] };
   private buf: { b: 'shoot' | 'pass' | 'thru' | 'chip' | 'trick'; pow: number; t: number } | null = null; private netSnd = false; private headBall = true; private swapT = 0; private teamT = 0; private marks = new Map<Player, Player>(); private n = new V3(); private passer: Player | null = null; private shotT = 9;
   constructor(public goals: Goal[]) {
@@ -51,8 +52,12 @@ export class Match {
   layout() { const H = [[-17, 0], [-10, 0], [-5, -5.5], [-4, 5.5]], kx = PITCH.x / 18, kz = PITCH.z / 11.5; for (const p of this.pl) { const [x, z] = H[p.id % 4], s = this.side(p.team); p.home = [s * x * kx, s * z * kz]; } }
   side(t: number) { return t ? -1 : 1; }                         // Angriffsrichtung
   lv(t: number) { return t === 1 ? this.level : MATES; }
-  start(level: number) { this.level = LEVELS[level]; this.auto = false; this.score = [0, 0]; this.log = []; this.time = DURATION; this.golden = false; for (const k of Object.values(this.stats)) k[0] = k[1] = 0; this.kickoff(0); }
-  demo() { this.auto = true; this.time = 1e9; this.score = [0, 0]; this.kickoff(rand() > .5 ? 1 : 0); }
+  start(level: number) { this.level = LEVELS[level]; this.auto = false; this.score = [0, 0]; this.log = []; this.time = DURATION; this.pen = null; for (const k of Object.values(this.stats)) k[0] = k[1] = 0; this.kickoff(0); }
+  /** Elfmeterschießen beginnen */
+  penalties() { this.mode = 'pen'; this.modeT = 0; this.freeze = 0; this.buf = null; this.pen = new Shootout(this); this.emit('elfer', undefined, { pow: 1 }); }
+  /** Endstand; Elfmetertore zählen mit */
+  get final() { const e = this.pen?.goals ?? [0, 0]; return [this.score[0] + e[0], this.score[1] + e[1]]; }
+  demo() { this.pen = null; this.auto = true; this.time = 1e9; this.score = [0, 0]; this.kickoff(rand() > .5 ? 1 : 0); }
   kickoff(t: number) {
     for (const p of this.pl) {
       const s = this.side(p.team); p.p.set(p.home[0], 0, p.home[1]); if (!p.gk && p.team !== t) p.p.x = Math.min(p.p.x * s, -4) * s;
@@ -245,7 +250,7 @@ export class Match {
 
   // ---------- Simulation
   step(dt: number) {
-    const b = this.ball, live = this.mode === 'play'; b.prev.copy(b.p); this.freeze -= dt; this.shotT += dt; this.swapT -= dt; if (live && !this.golden) { const o = this.time; this.time -= dt; if (this.time <= 0 && o > 0) { this.time = 0; if (this.score[0] === this.score[1]) { this.golden = true; this.emit('golden'); } else { this.mode = 'end'; this.modeT = 0; this.emit('end'); } } }
+    if (this.mode === 'pen') { this.clock += dt; return this.pen!.step(dt); } const b = this.ball, live = this.mode === 'play'; b.prev.copy(b.p); this.freeze -= dt; this.shotT += dt; this.swapT -= dt; if (live) { const o = this.time; this.time -= dt; if (this.time <= 0 && o > 0) { this.time = 0; if (this.score[0] === this.score[1]) return this.penalties(); else { this.mode = 'end'; this.modeT = 0; this.emit('end'); } } }
     if ((this.teamT -= dt) <= 0) { this.teamT = .1; this.teamPlan(); }
     if (this.target && (this.targetT -= dt) <= 0) this.target = null;
     if (live && !this.auto) { // automatisch zum sinnvollsten Mitspieler wechseln
@@ -334,7 +339,7 @@ export class Match {
   }
   private win(p: Player, o: Player, v: number, stun: number) { const b = this.ball; this.stats.tackle[p.team]++; this.owner = null; this.target = null; this.last = p.team; o.free = .45 + stun; o.stun = stun; o.kick = null; p.free = .02; const a = p.head + (rand() - .5) * .9; b.v.set(Math.sin(a) * v + p.v.x * .4, .7, Math.cos(a) * v + p.v.z * .4); this.emit('tackle', b.p, { pow: v / 6 }); }
 
-  private physics(dt: number) {
+  physics(dt: number) {
     const b = this.ball, n = this.n, held = this.owner?.gk; if (held) { for (const g of this.goals) g.step(dt); return; }
     const air = b.p.y > BALL_R + .01, s = b.v.length(); b.v.multiplyScalar(1 - Math.min(.5, .0075 * s * dt)); b.v.y -= G * dt;
     if (Math.abs(b.curl) > .01) { const h = Math.hypot(b.v.x, b.v.z); if (h > 1) { const cx = -b.v.z / h, cz = b.v.x / h, f = b.curl * h * .42 * dt; b.v.x += cx * f; b.v.z += cz * f; } b.curl *= Math.exp(-dt * .9); }
@@ -363,10 +368,10 @@ export class Match {
   }
   /** Ablauf nach Toren; dt = echte Zeit */
   flow(dt: number) {
-    if (this.mode === 'play') return; this.modeT += dt;
+    if (this.mode === 'play' || this.mode === 'pen') return; this.modeT += dt;
     if (this.mode === 'net' && this.modeT > 1.7) { this.mode = 'banner'; this.modeT = 0; this.emit('goal'); }
     else if (this.mode === 'banner' && this.modeT > 2.3) { if (this.replays) { this.mode = 'replay'; this.modeT = 0; } else this.resume(); }
   }
   /** nach Jubel oder Replay weiter */
-  resume() { { if (this.golden) { this.mode = 'end'; this.modeT = 0; this.emit('end'); } else this.kickoff(1 - this.scorer); } }
+  resume() { this.kickoff(1 - this.scorer); }
 }

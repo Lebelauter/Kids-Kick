@@ -15,9 +15,9 @@ export class Cup {
   get running() { return this.r > 0 || this.lost > 0; }
   /** Ergebnis eintragen: 'weiter', 'revanche' oder 'pokal' (medal = gewonnene Farbe) */
   medal = 0;
-  result(a: number, b: number): 'weiter' | 'revanche' | 'pokal' {
+  result(a: number, b: number, zusatz = ''): 'weiter' | 'revanche' | 'pokal' {
     if (a <= b) { this.lost++; this.save(); return 'revanche'; }
-    this.res.push(`${a} : ${b}`); if (this.r < 2) { this.r++; this.save(); return 'weiter'; }
+    this.res.push(`${a} : ${b}${zusatz}`); if (this.r < 2) { this.r++; this.save(); return 'weiter'; }
     this.medal = Math.min(2, this.lost); this.won[this.medal]++; this.reset(); return 'pokal';
   }
   reset() { this.r = 0; this.lost = 0; this.res = []; this.save(); }
