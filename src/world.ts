@@ -88,6 +88,7 @@ export function buildWorld(root: THREE.Scene) {
     add(box(3.45, .12, 1.6, x, .45, z, '#efe3c8'), ball(.13, x + 1.63 * dir, .75, z + .5, '#fff2c0'), ball(.13, x + 1.63 * dir, .75, z - .5, '#fff2c0'));
     return out; };
   add(...car(8.6, -27.2, '#e2662f'), ...car(-15, -27.3, '#4d9a94', -1), ...car(24, -27.2, '#e8c35a', -1));
+  for (const s of [-1, 1]) for (const t of [-1, 1]) add(cyl(.022, .022, 1.15, s * 18, .57, t * 11.5, '#fff4dc', 6), box(.36, .24, .02, s * 18 + .19, 1.02, t * 11.5, '#ec5a3a')); // Eckfahnen
   for (const [x, z] of [[-20.6, 9], [20.8, -9.6], [20.4, 10], [-20.6, -9.4]]) add(cyl(.03, .17, .42, x, .23, z, '#ef6a35'), cyl(.09, .115, .1, x, .25, z, '#fff4dc'), box(.4, .04, .4, x, .03, z, '#d9572c'));
   // Rucksäcke und Trinkflaschen am Tor
   add(ball(.24, 20.9, .22, 3.6, '#d8463e', 1.15), ball(.15, 21.05, .17, 3.8, '#a93432'), cyl(.05, .05, .24, 20.5, .12, 3.9, '#3fa39a'), ball(.24, -21, .22, 3.4, '#38698a', 1.15));

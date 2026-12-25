@@ -55,7 +55,7 @@ export function buildStrand(root: THREE.Object3D) {
     if(p.y>14.4&&p.y<20.){ float k=floor(p.y/.62), r=fract(sin(k*12.9)*437.5), f=abs(fract(p.y/.62)-.5), s=abs(fract(p.x/4.2+r)-.5); float fu=max(smoothstep(.44,.49,f),smoothstep(.492,.498,s)); L=mix(vec3(.72,.52,.36),vec3(.86,.66,.46),r*.6+a.r*.4)*(1.-fu*.45); S=mix(vec3(.38,.31,.37),vec3(.47,.38,.42),r)*(1.-fu*.35); }
     if(wet>.5){ L*=vec3(.74,.74,.78); S*=vec3(.82,.84,.88); }
     vec3 k=mix(S*ts,L*tl,lit); k=mix(k,vec3(.93,.60,.44)*mix(ts,tl,.6),(1.-abs(lit*2.-1.))*.28);
-    float l=linien(p,vec2(${P.x.toFixed(1)},${P.z.toFixed(1)}),2.6,vec2(${(P.x - 4.4).toFixed(1)},4.6),.085)*(.7+.3*smoothstep(.2,.6,a.g)); k=mix(k,mix(vec3(.20,.42,.62)*ts,vec3(.16,.52,.74)*mix(vec3(1.),tl,.8),lit),l*.9);
+    float l=linien(p,vec2(${P.x.toFixed(1)},${P.z.toFixed(1)}),2.6,vec2(${(P.x - 4.4).toFixed(1)},4.6),.085)*(.7+.3*smoothstep(.2,.6,a.g)); { vec2 q=abs(p)-vec2(${P.x.toFixed(1)},${P.z.toFixed(1)}); l=max(l,(1.-smoothstep(.0425,.085,abs(length(q)-.8)))*step(q.x,0.)*step(q.y,0.)*.85); } k=mix(k,mix(vec3(.20,.42,.62)*ts,vec3(.16,.52,.74)*mix(vec3(1.),tl,.8),lit),l*.9);
     k*=1.+lampAt(vec3(p.x,0.,p.y))*1.25;
     if(d>-.3){ float s=smoothstep(0.,.12,d+(a.b-.5)*.3), t=clamp(d/26.,0.,1.); vec3 m=mix(vec3(.45,.86,.80),vec3(.16,.62,.74),smoothstep(0.,.35,t)); m=mix(m,vec3(.07,.40,.66),smoothstep(.3,1.,t));
       vec3 q=texture2D(tile,p*vec2(.055,.13)+vec2(time*.012,time*.02)).rgb, q2=texture2D(tile,p*vec2(.09,.21)-vec2(time*.016,-time*.011)).rgb; m*=.86+.3*smoothstep(.35,.65,q.r*.5+q2.g*.5); m=mix(m,vec3(.86,.98,.95),smoothstep(.69,.74,q.r*.5+q2.r*.5)*.6);
@@ -92,6 +92,7 @@ export function buildStrand(root: THREE.Object3D) {
   // ---- Licht
   b.kette([[-19, 5, -13], [-7.2, 4.4, -13.7], [6, 4.8, -13.4], [19.4, 5.1, -12.6]], 1.1); b.schein(-17.3, 2.4, -14.1); b.schein(12, 3.4, -15); for (const x of [-7.4, 6, 19.4]) b.schein(x, 4.2, -13.4);
   b.fan(0, -12.8, 0, -13.1); b.fan(1, -11.9, 0, -13.1); b.fan(2, 2.4, 0, -13.1); b.fan(3, 14.2, 0, -13.1); b.fan(1, 15.1, 0, -13.1);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) { b.add(cyl(.022, .022, 1.15, s * 16, .57, t * 9.6, '#fff3dc', 6)); flagge(b, s * 16, 1, t * 9.6, .42, .28, '#ec5a3a'); } // Eckfahnen
   const wimpel = tuecher(b); b.fertig();
   // ---- Leben: Segelboote, Schwimmreifen, Delfin, Krebse, Möwen
   const boot = (c: string) => { const seg = (pts: number[], k: string) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); return col(g, k); }; return b.teil([col(new THREE.SphereGeometry(1, 14, 8, 0, 6.29, 1.57, 1.57).scale(1.5, .62, .55).translate(0, .45, 0), '#fff3dc'), box(2.7, .07, .9, 0, .45, 0, '#c98d58'), cyl(.04, .05, 3.6, 0, 2.2, 0, '#8a5f3e', 6), seg([.08, .75, 0, .08, 3.9, 0, 1.5, .8, .1], c), seg([-.08, .85, 0, -.08, 3.4, 0, -1.15, .8, .08], '#fff3dc')], false); };

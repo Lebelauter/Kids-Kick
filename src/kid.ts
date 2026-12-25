@@ -16,6 +16,8 @@ const lerp = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, clamp = THRE
 const tmpQ = [0, 0, 0, 1];
 export class Kid {
   root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; sad = 0; slide = 0; dive = 0; diveY = 0; hold = 0; fall = 0; air = 0; airT = 0; airY = 0; trick = 0; trickT = 0; trickSide = 1; fooled = 0; private TK = 0; private FO = 0; /* trick: 1 = Übersteiger, trickT 0..1; fooled: 1 = ausgespielt */ private AH = 0; private AB = 0; private AV = 0; /* air: 1 Kopfball, 2 Volley, 3 Fallrückzieher; airT: 0..1 bis Treffer, 1..2 danach */ private S = 0; private D = 0; private Hh = 0; private Fl = 0; private At = 0; t = Math.random() * 9;
+  /** Beide Hände greifen etwas: Mitte bei Höhe griffY und griffZ vor dem Körper (Modellkoordinaten), halbe Breite griffW */
+  griff = 0; griffY = 1; griffZ = .3; griffW = .15; private Gr = 0;
   lean = V(); footDown = false; private run = 0;
   private restLocal: THREE.Vector3[] = [];
   /** linie = mit Tuschelinie (nur für die Spieler, spart bei den Zuschauern Rechenzeit) */
@@ -92,8 +94,9 @@ export class Kid {
       x = lerp(x, lerp(-1, .7, snap), AH); z = lerp(z, s * 1.15, AH); e = lerp(e, -.9, AH); z = lerp(z, s * 1.25, AV); x = lerp(x, .35, AB); z = lerp(z, s * (at > 1.2 ? .7 : 1.35), AB); e = lerp(e, -.25, AB);
       z = lerp(z, s * 1.05, TK * .8); e = lerp(e, -.6, TK * .8); x = lerp(x, -.3 + wob * s * .7, FO); z = lerp(z, s * 1.35, FO); e = lerp(e, -.35, FO);
       x = lerp(x, -.72, Hh); z = lerp(z, -s * .1, Hh); e = lerp(e, -.95, Hh); x = lerp(x, -2.3, this.sad); z = lerp(z, s * .5, this.sad); e = lerp(e, -2.1, this.sad);
-      A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0);
+      A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0); A.scale.y = 1;
     }
+    this.Gr = ez(this.Gr, this.griff, this.griff ? 22 : 9); if (this.Gr > .01) this.greifen(hop);
     // Beine
     for (const s of [-1, 1]) {
       const p = (this.phase + (s < 0 ? 0 : .5)) % 1, half = Math.min(duty * stride / 2, .42);
@@ -123,10 +126,20 @@ export class Kid {
   }
   /** Pose für das Replay sichern bzw. zwischen zwei Aufnahmen überblenden (64 Zahlen pro Kind) */
   save(o: Float32Array, i: number) { const r = this.root, h = this.bones[0].position; o[i] = r.position.x; o[i + 1] = r.position.z; o[i + 2] = Math.sin(r.rotation.y); o[i + 3] = Math.cos(r.rotation.y); o[i + 4] = h.y; this.bones.forEach((b, k) => b.quaternion.toArray(o as any, i + 5 + k * 4)); }
-  load(a: Float32Array, b: Float32Array, i: number, t: number) { const L = (k: number) => lerp(a[i + k], b[i + k], t); this.root.position.set(L(0), 0, L(1)); this.root.rotation.y = Math.atan2(L(2), L(3)); this.bones[0].position.set(0, L(4), 0); this.bones.forEach((q, k) => { const j = i + 5 + k * 4; THREE.Quaternion.slerpFlat(tmpQ, 0, a as any, j, b as any, j, t); q.quaternion.fromArray(tmpQ); }); }
+  load(a: Float32Array, b: Float32Array, i: number, t: number) { const L = (k: number) => lerp(a[i + k], b[i + k], t); this.bones[5].scale.y = this.bones[7].scale.y = 1; this.root.position.set(L(0), 0, L(1)); this.root.rotation.y = Math.atan2(L(2), L(3)); this.bones[0].position.set(0, L(4), 0); this.bones.forEach((q, k) => { const j = i + 5 + k * 4; THREE.Quaternion.slerpFlat(tmpQ, 0, a as any, j, b as any, j, t); q.quaternion.fromArray(tmpQ); }); }
   sit() { // für Zuschauer auf der Bank
     const b = this.bones; b[0].position.set(0, .5, 0); b[0].rotation.set(-.1, 0, 0); b[1].rotation.set(.12, 0, 0);
     for (const s of [-1, 1]) { b[s < 0 ? 5 : 7].rotation.set(-.55, 0, s * .12); b[s < 0 ? 6 : 8].rotation.set(-.7, 0, 0); this.leg(s, V().set(s * .1, .07, .36), 0); }
+  }
+  /** Arme so beugen, dass die Hände den Gegenstand seitlich fassen; über dem Kopf strecken sie sich ein wenig */
+  private greifen(hop: number) {
+    const b = this.bones, q = Q(), o = V(); for (const i of [0, 1, 2]) { o.add(b[i].position.clone().applyQuaternion(q)); q.multiply(b[i].quaternion); } const inv = q.clone().invert(), U0 = .185, L0 = .205;
+    for (const s of [-1, 1]) {
+      const A = b[s < 0 ? 5 : 7], F = b[s < 0 ? 6 : 8], S = A.position.clone().applyQuaternion(q).add(o), d = V().set(s * this.griffW, this.griffY + hop, this.griffZ).sub(S), D = d.length(), k = clamp(D / ((U0 + L0) * .985), 1, 1.55), u = U0 * k, l = L0 * k, L = clamp(D, .08, u + l - .002); d.normalize();
+      const pol = V().set(s * .75, -.8, -.25), f = pol.addScaledVector(d, -pol.dot(d)).normalize(), a = Math.acos(clamp((u * u + L * L - l * l) / (2 * u * L), -1, 1)), e = d.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a)), h = d.clone().multiplyScalar(L).addScaledVector(e, -u).normalize();
+      const AB = V().set(0, -1, 0), qa = Q().setFromUnitVectors(AB, e.applyQuaternion(inv)), qf = Q().setFromUnitVectors(AB, h.applyQuaternion(inv).applyQuaternion(qa.clone().invert()));
+      A.quaternion.slerp(qa, this.Gr); F.quaternion.slerp(qf, this.Gr); A.scale.y = lerp(1, k, this.Gr);
+    }
   }
   private leg(s: number, tgt: THREE.Vector3, pitch: number) {
     const hip = this.bones[0], T = this.bones[s < 0 ? 9 : 12], S = this.bones[s < 0 ? 10 : 13], F = this.bones[s < 0 ? 11 : 14];

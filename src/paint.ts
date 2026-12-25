@@ -91,6 +91,7 @@ vec3 ground(vec2 p, out float lit){
   l=max(l, ln(p.x+e,w)*step(q.y,11.5));
   l=max(l, ln(length(p)-3.+e,w));
   l=max(l, ln(q.x-13.+e,w)*step(q.y,5.5)); l=max(l, ln(q.y-5.5+e,w)*step(13.,q.x)*step(q.x,18.));
+  l=max(l, ln(length(vec2(q.x-18.,q.y-11.5))-.8+e,w)*step(q.x,18.)*step(q.y,11.5));
   l*=.45+.55*smoothstep(.2,.6,a.g);
   col=mix(col,mix(vec3(.62,.76,.66)*ts,vec3(.97,.97,.84)*tl,lit),l*.82);
   return col*(1.+lampAt(vec3(p.x,0.,p.y))*1.25);
