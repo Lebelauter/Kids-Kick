@@ -150,6 +150,7 @@ function start() {
   function effect(e: Ev, again = false) {
     { const p = e.p ?? up, w = e.pow ?? 0, near = Math.abs(p.x - focus.x) < 14; if (again && ['goal', 'golden', 'end', 'kick'].includes(e.t)) return;
       if (e.t === 'air' && e.air) { if (!again) { toast(AIRT[e.air], e.who?.team ? 'o' : ''); if (e.air === 'bike') bullet = .55; } puff(p, 14, 3.4, 'star'); shake = again ? 0 : .14; }
+      else if (e.t === 'trick' && e.who) { if (e.trick !== 'step') { const k = kids[e.who.id]; if (!again) { k.kick(1, e.trick === 'lob' ? .45 : .1); k.kickT = e.trick === 'lob' ? .02 : .05; } } if (!again && near) { if (e.who.team === 0 || e.ok) toast(e.trick === 'step' ? 'Übersteiger!' : e.trick === 'tunnel' ? e.ok ? 'Tunnel!' : 'Beine zu!' : 'Lupfer!', e.who.team ? 'o' : ''); sfx.trick(); if (e.who.team === 0 && e.ok) buzz(18); } puff(n0.set(p.x, .06, p.z), 7, 2, 'grass'); }
       else if (e.t === 'kick' && e.who) kids[e.who.id].kick(1, w);
       else if (e.t === 'pass') { if (e.who && !again) { const k = kids[e.who.id]; if (!e.who.gk) { k.kick(1, .2); k.kickT = .1; } } sfx.kick(clamp(w - .4, 0, 1) * .8); if (w > 1) shake = .03 + (w - 1) * .15; puff(n0.set(p.x, .08, p.z), w > 1 ? 18 : 6, 2 + w, 'grass', e.v); }
       else if (e.t === 'step') { if (near) sfx.touch(); if (w > .4) puff(n0.set(p.x, .06, p.z), 3, 1.4, 'grass'); }
@@ -159,7 +160,7 @@ function start() {
       else if (e.t === 'save') { sfx.save(); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) { toast('Parade!', e.who?.team ? 'o' : ''); buzz(25); } }
       else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0); buzz(m.scorer ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'golden') { sfx.whistle(2); toast('Nächstes Tor gewinnt!'); }
-      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; if (cup.on) { setTimeout(() => { if (m.mode === 'end' && !menu && cup.on && cere < 0) cupEnd(a, b); }, 900); return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} %`); }, 900); }
+      else if (e.t === 'end' && !menu) { sfx.whistle(3); const [a, b] = m.score, s = m.stats; $('#goal').className = ''; if (cup.on) { setTimeout(() => { if (m.mode === 'end' && !menu && cup.on && cere < 0) cupEnd(a, b); }, 900); return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; setTimeout(() => { if (m.mode === 'end' && !menu) card(a > b ? 'Gewonnen!' : 'Verloren', `${a} : ${b} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }, 900); }
     }
   }
   // ---------- Camcorder
@@ -178,7 +179,7 @@ function start() {
     text('#spd', rep.label); text('#rec', rep.paused ? '❚❚ PAUSE' : '▶ REPLAY'); $('#kp').classList.toggle('in', !rep.paused); const u = clamp((rep.t - rep.t0) / (rep.t1 - rep.t0), 0, 1); $('#tl i').style.left = u * 100 + '%'; $('#zm i').style.left = (rep.cut ? 30 : 62) + '%'; const el = Math.max(0, Math.floor(DURATION - m.time - (rep.t1 - rep.t))); text('#sp', `SP ${String(el / 60 | 0).padStart(2, '0')}:${String(el % 60).padStart(2, '0')}`);
   }
 
-  const LAB: Record<Btn, [string, string]> = { shoot: ['SHOOT', 'POKE'], pass: ['PASS', 'PRESS'], thru: ['THRU', 'SLIDE'], chip: ['CHIP', 'SWAP'], dash: ['DASH', 'DASH'] }; const spans = Object.keys(LAB).map(b => [document.querySelector(`[data-b=${b}] span`)!, LAB[b as Btn]] as const); let labSide = -1;
+  const LAB: Record<Btn, [string, string]> = { shoot: ['SHOOT', 'POKE'], pass: ['PASS', 'PRESS'], thru: ['THRU', 'SLIDE'], chip: ['CHIP', 'SWAP'], dash: ['DASH', 'DASH'], trick: ['TRICK', 'TRICK'] }; const spans = Object.keys(LAB).map(b => [document.querySelector(`[data-b=${b}] span`)!, LAB[b as Btn]] as const); let labSide = -1;
 
   // ---------- Eingaben
   const input = new Input($('#stick'), $('#knob'), $('#zone'), unlock); let shotAt = 0, charging = false, clock = 0;
@@ -188,7 +189,7 @@ function start() {
     for (const b of input.released.splice(0)) if (b === 'shoot' && charging) { charging = false; if (live) m.release(b, clamp((now - shotAt) / 800, .06, 1)); }
     if (!live || !m.attacking) charging = false; const c = charging ? clamp((now - shotAt) / 800, 0, 1) : 0; for (const p of m.pl) p.charge = p === m.ctl ? c : 0;
     $('#bar').classList.toggle('on', c > .05); $('#fill').style.transform = `scaleX(${c})`; $('#fill').style.background = c > .82 ? '#e8503a' : '#ffc931';
-    const side = m.attacking ? 0 : 1; if (side !== labSide) { labSide = side; for (const [e, l] of spans) e.textContent = l[side]; $('#btn').classList.toggle('def', side === 1); }
+    const side = m.attacking ? 0 : 1; if (side !== labSide) { labSide = side; for (const [e, l] of spans) e.textContent = l[side]; $('#btn').classList.toggle('def', side === 1); } $('[data-b=trick]').classList.toggle('hot', live && !!chance());
   }
 
   // ---------- Kamera
@@ -220,7 +221,11 @@ function start() {
     ['PASS: flach zum Mitspieler', () => m.owner === m.ctl, () => input.held.pass && m.attacking],
     ['SHOOT halten, loslassen: Schuss!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.shoot && m.attacking],
     ['POKE: Ball wegspitzeln', () => m.owner?.team === 1 && !m.owner.gk, () => input.held.shoot && !m.attacking],
-    ['CHIP, dann SHOOT: Fallrückzieher!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.chip && m.attacking]];
+    ['CHIP, dann SHOOT: Fallrückzieher!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.chip && m.attacking],
+    ['TRICK schräg vorbei: Übersteiger!', () => nearFoe('step'), () => input.held.trick && m.attacking],
+    ['TRICK auf ihn zu: Tunnel!', () => nearFoe('tunnel') || nearFoe('lob'), () => input.held.trick && m.attacking]];
+  function chance() { const o = m.owner; if (!o || o !== m.ctl || o.gk || o.trickCd > 0 || m.auto) return null; const h = Math.hypot(input.x, input.z) > .25, c = m.trickFor(o, h ? input.x : Math.sin(o.head), h ? input.z : Math.cos(o.head)); return c.foe ? c : null; }
+  function nearFoe(k: string) { return chance()?.k === k; }
   let tip = load('tipps', 0, TIPS.length), tipT = 0, tipOn = 0;
   function tips(dt: number) {
     const el = $('#tip'), q = TIPS[tip], live = !!q && !menu && !paused && m.mode === 'play' && !inReplay; if (!live) { el.className = ''; return; }
@@ -268,6 +273,7 @@ function start() {
       k.cheer = lerp(k.cheer, won ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, party && !won && i % 4 !== 1 ? 1 : 0, 1 - Math.exp(-dt * 5)); if (won) { let d = -p.head; d = Math.atan2(Math.sin(d), Math.cos(d)); p.head += d * Math.min(1, dt * 6); }
       k.slide = p.slide >= 0 ? 1 : 0; k.fall = p.fall > .15 ? 1 : 0; k.hold = own && p.gk ? 1 : 0; k.dive = p.diveT >= 0 && p.diveT < .8 ? -p.dive * m.side(p.team) : 0; k.diveY = p.diveT >= 0 ? Math.max(0, Math.sin(clamp(p.diveT / .55, 0, 1) * Math.PI)) * p.diveY * .8 : 0;
       const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .13 && !A.done) { k.kick(1, .8); k.kickT = .13 - (A.dur - A.t); } }
+      { const T = p.trick, st = T?.k === 'step'; k.trick = st ? 1 : 0; if (st) { k.trickT = T!.t / .46; k.trickSide = -T!.side; } k.fooled = p.fooled > .12 && !k.slide ? 1 : 0; }
       if (p.poke > 0 && k.kickT < 0) { k.kick(1, .15); k.kickT = .06; }
       k.root.position.copy(ip); k.root.rotation.y = p.head; k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : fwd < -.5 ? -fwd * .7 : p.speed, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1));
       if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');

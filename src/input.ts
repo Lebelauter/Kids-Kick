@@ -1,7 +1,7 @@
 // Schwebender Joystick, Knöpfe, Tastatur und Gamepad
-import type { Btn } from './match'; const ALL: Btn[] = ['shoot', 'pass', 'thru', 'chip', 'dash'];
+import type { Btn } from './match'; const ALL: Btn[] = ['shoot', 'pass', 'thru', 'chip', 'dash', 'trick'];
 export class Input {
-  x = 0; z = 0; held: Record<Btn, boolean> = { shoot: false, pass: false, thru: false, chip: false, dash: false }; pressed: Btn[] = []; released: Btn[] = [];
+  x = 0; z = 0; held: Record<Btn, boolean> = { shoot: false, pass: false, thru: false, chip: false, dash: false, trick: false }; pressed: Btn[] = []; released: Btn[] = [];
   private keys = new Set<string>(); private jx = 0; private jz = 0; private id = -1; private ox = 0; private oy = 0; private pad: Record<string, boolean> = {};
   constructor(private stick: HTMLElement, private knob: HTMLElement, zone: HTMLElement, public onFirst: () => void) {
     const R = () => stick.offsetWidth * .36;
@@ -15,7 +15,7 @@ export class Input {
       el.addEventListener('pointerdown', e => { e.preventDefault(); this.onFirst(); try { el.setPointerCapture(e.pointerId); } catch {} this.set(b, true); });
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => this.set(b, false));
     });
-    const map: Record<string, Btn> = { Space: 'shoot', KeyK: 'shoot', KeyJ: 'pass', KeyX: 'pass', KeyI: 'thru', KeyV: 'thru', KeyL: 'chip', KeyC: 'chip', ShiftLeft: 'dash', ShiftRight: 'dash' };
+    const map: Record<string, Btn> = { Space: 'shoot', KeyK: 'shoot', KeyJ: 'pass', KeyX: 'pass', KeyI: 'thru', KeyV: 'thru', KeyL: 'chip', KeyC: 'chip', KeyU: 'trick', KeyF: 'trick', ShiftLeft: 'dash', ShiftRight: 'dash' };
     addEventListener('keydown', e => { if (e.repeat) return; this.onFirst(); this.keys.add(e.code); if (map[e.code]) { this.set(map[e.code], true); e.preventDefault(); } if (e.code.startsWith('Arrow')) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (map[e.code]) this.set(map[e.code], false); });
     addEventListener('blur', () => { this.keys.clear(); for (const b of ALL) this.set(b, false); });
@@ -28,7 +28,7 @@ export class Input {
     let x = this.jx + k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), z = this.jz + k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW');
     const g = navigator.getGamepads?.()?.find(q => q); if (g) {
       if (Math.hypot(g.axes[0], g.axes[1]) > .18) { x += g.axes[0]; z += g.axes[1]; }
-      for (const [b, i] of [['pass', 0], ['shoot', 1], ['chip', 2], ['thru', 3], ['dash', 7]] as [Btn, number][]) { const v = !!g.buttons[i]?.pressed; if (v !== !!this.pad[b]) { this.pad[b] = v; this.set(b, v); } }
+      for (const [b, i] of [['pass', 0], ['shoot', 1], ['chip', 2], ['thru', 3], ['dash', 7], ['trick', 5]] as [Btn, number][]) { const v = !!g.buttons[i]?.pressed; if (v !== !!this.pad[b]) { this.pad[b] = v; this.set(b, v); } }
     }
     const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } if (l < .12) x = z = 0; this.x = x; this.z = z;
   }

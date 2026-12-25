@@ -129,7 +129,7 @@ const lerp = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, clamp = THRE
 
 const tmpQ = [0, 0, 0, 1];
 export class Kid {
-  root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; sad = 0; slide = 0; dive = 0; diveY = 0; hold = 0; fall = 0; air = 0; airT = 0; airY = 0; private AH = 0; private AB = 0; private AV = 0; /* air: 1 Kopfball, 2 Volley, 3 Fallrückzieher; airT: 0..1 bis Treffer, 1..2 danach */ private S = 0; private D = 0; private Hh = 0; private Fl = 0; private At = 0; t = Math.random() * 9;
+  root = new THREE.Group(); bones: THREE.Bone[] = []; phase = 0; kickT = -1; kickSide = 1; kickPow = 1; cheer = 0; sad = 0; slide = 0; dive = 0; diveY = 0; hold = 0; fall = 0; air = 0; airT = 0; airY = 0; trick = 0; trickT = 0; trickSide = 1; fooled = 0; private TK = 0; private FO = 0; /* trick: 1 = Übersteiger, trickT 0..1; fooled: 1 = ausgespielt */ private AH = 0; private AB = 0; private AV = 0; /* air: 1 Kopfball, 2 Volley, 3 Fallrückzieher; airT: 0..1 bis Treffer, 1..2 danach */ private S = 0; private D = 0; private Hh = 0; private Fl = 0; private At = 0; t = Math.random() * 9;
   lean = V(); footDown = false; private run = 0;
   private restLocal: THREE.Vector3[] = [];
   constructor(look: Look) {
@@ -167,6 +167,7 @@ export class Kid {
     const S = this.S, D = this.D, aD = Math.abs(D), Hh = this.Hh, Fl = this.Fl, low = Math.max(S, Fl);
     this.AH = ez(this.AH, this.air === 1 ? 1 : 0, 18); this.AB = ez(this.AB, this.air === 3 ? 1 : 0, this.air === 3 ? 24 : 6); this.AV = ez(this.AV, this.air === 2 ? 1 : 0, 16); if (this.air) this.At = this.airT;
     const AH = this.AH, AB = this.AB, AV = this.AV, at = this.At, up = at < 1 ? Math.sin(at * Math.PI / 2) : Math.cos(Math.min(1, (at - 1) * 1.5) * Math.PI / 2), snap = ss(at, .72, 1.12), hipY = at < 1 ? lerp(.62, Math.max(.72, this.airY - .62), up) : lerp(.17, Math.max(.72, this.airY - .62), Math.max(0, up));
+    this.TK = ez(this.TK, this.trick, this.trick ? 30 : 12); this.FO = ez(this.FO, this.fooled, this.fooled ? 16 : 7); const TK = this.TK, FO = this.FO, tt = this.trickT, ts = this.trickSide, fake = Math.sin(clamp(tt / .7, 0, 1) * Math.PI), wob = Math.sin(B0 * 15);
     // Becken
     const bob = Math.cos(ph * 2 + .6) * .028 * r * (.5 + sp);
     b[0].position.set(0, .70 - .035 * r - .03 * sp + bob - .012 * (1 - r) - .05 * K + hop, 0);
@@ -176,6 +177,8 @@ export class Kid {
     if (AH > .01) { b[0].position.y += AH * Math.max(0, this.airY - 1.42) * Math.max(0, up); b[0].rotation.x = lerp(b[0].rotation.x, lerp(-.22, .2, snap), AH); }
     if (AV > .01) { b[0].rotation.z = lerp(b[0].rotation.z, .42 * ss(this.airY, .4, 1), AV); }
     if (AB > .01) { b[0].position.y = lerp(b[0].position.y, hipY, AB); b[0].rotation.x = lerp(b[0].rotation.x, at < 1 ? lerp(-.2, -1.5, ss(at, .05, .8)) : -1.5, AB); b[0].rotation.y = lerp(b[0].rotation.y, 0, AB); b[0].rotation.z = lerp(b[0].rotation.z, 0, AB); }
+    if (TK > .01) { b[0].position.y -= .07 * TK * fake; b[0].position.x += ts * .09 * TK * fake; b[0].rotation.z -= ts * .24 * TK * fake; b[0].rotation.y += ts * .4 * TK * fake; }
+    if (FO > .01) { b[0].position.y -= .1 * FO; b[0].rotation.x = lerp(b[0].rotation.x, -.24, FO); b[0].rotation.z += wob * .2 * FO; }
     // Oberkörper dreht gegen
     const br = Math.sin(B0 * 2.1) * .02 * (1 - r);
     b[1].rotation.set(.06 * r + .1 * sp + br + this.lean.z * .3 + .12 * K, -Math.cos(ph) * .2 * r - K * kd * lerp(.35, -.3, kp), this.lean.x * .35);
@@ -184,6 +187,7 @@ export class Kid {
     b[4].rotation.set(-.08 * r - .06 * sp + .16 * K - .15 * c, look * .5 + Math.cos(ph) * .1 * r, this.lean.x * .2);
     if (AH > .01) { b[1].rotation.x = lerp(b[1].rotation.x, lerp(-.38, .4, snap), AH); b[2].rotation.x = lerp(b[2].rotation.x, lerp(-.25, .3, snap), AH); b[4].rotation.x = lerp(b[4].rotation.x, lerp(-.3, .25, snap), AH); }
     if (AB > .01) { b[1].rotation.x = lerp(b[1].rotation.x, lerp(0, .3, snap), AB); b[4].rotation.x = lerp(b[4].rotation.x, .45, AB); }
+    if (TK > .01) { b[2].rotation.z -= ts * .3 * TK * fake; b[4].rotation.z += ts * .25 * TK * fake; } if (FO > .01) { b[1].rotation.x += .2 * FO; b[2].rotation.z -= wob * .22 * FO; }
     // Arme
     for (const s of [-1, 1]) {
       const A = b[s < 0 ? 5 : 7], F = b[s < 0 ? 6 : 8], sw = Math.cos(ph) * s;
@@ -194,6 +198,7 @@ export class Kid {
       x = lerp(x, s < 0 ? .9 : -.3, S); z = lerp(z, s * (s < 0 ? .55 : 1.1), S); e = lerp(e, -.2, S);
       x = lerp(x, -1.5, Fl * (1 - S)); z = lerp(z, s * .35, Fl * (1 - S)); x = lerp(x, -.25, aD); z = lerp(z, s * 2.85, aD); e = lerp(e, -.1, Math.max(aD, Fl));
       x = lerp(x, lerp(-1, .7, snap), AH); z = lerp(z, s * 1.15, AH); e = lerp(e, -.9, AH); z = lerp(z, s * 1.25, AV); x = lerp(x, .35, AB); z = lerp(z, s * (at > 1.2 ? .7 : 1.35), AB); e = lerp(e, -.25, AB);
+      z = lerp(z, s * 1.05, TK * .8); e = lerp(e, -.6, TK * .8); x = lerp(x, -.3 + wob * s * .7, FO); z = lerp(z, s * 1.35, FO); e = lerp(e, -.35, FO);
       x = lerp(x, -.72, Hh); z = lerp(z, -s * .1, Hh); e = lerp(e, -.95, Hh); x = lerp(x, -2.3, this.sad); z = lerp(z, s * .5, this.sad); e = lerp(e, -2.1, this.sad);
       A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0);
     }
@@ -210,6 +215,9 @@ export class Kid {
         tgt.lerp(V().set(s * .07 - kp * s * .1, ky, kz), K); pit = lerp(pit, .7, K);
       } else if (K > 0) tgt.lerp(V().set(s * .09, .07, .1 - kp * .15), K * .8);
       tgt.y += hop * .9; if (c > 0) pit = lerp(pit, clamp(hop * 5, 0, .8), c);
+      if (TK > .01) { // der Fuß kreist außen um den Ball herum, das andere Bein steht
+        if (s === ts) { const u = ss(tt, .02, .72), an = lerp(-2.7, 1.5, u) , cx = Math.cos(an) * .27, cz = Math.sin(an) * .22; tgt.lerp(V().set(s * (.05 + cx), .13 + Math.sin(u * Math.PI) * .2, .47 + cz), TK); pit = lerp(pit, .35, TK); } else { tgt.lerp(V().set(s * .13, .07, .02), TK * .85); pit = lerp(pit, 0, TK); } }
+      if (FO > .01) { tgt.lerp(V().set(s * .2, .07 + Math.max(0, wob * s) * .1, s * .13), FO); pit = lerp(pit, -.2, FO); }
       if (S > .01) { tgt.lerp(s === 1 ? V().set(.06, .12, .6) : V().set(-.16, .08, .26), S); pit = lerp(pit, s === 1 ? -.7 : .5, S); }
       if (Fl > .01) { tgt.lerp(V().set(s * .12, .12, -.5), Fl * (1 - S)); pit = lerp(pit, 1.4, Fl); }
       if (AH > .01) { tgt.lerp(V().set(s * .09, .1 + Math.max(0, up) * Math.max(0, this.airY - 1.42) + (s > 0 ? .12 : 0) * up, lerp(-.3, .06, snap) * up), AH); pit = lerp(pit, .8 * Math.max(0, up), AH); }
