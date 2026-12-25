@@ -7,7 +7,14 @@ export const SHADOW = new THREE.Vector2(-SUN.x / SUN.y, -SUN.z / SUN.y); // Scha
 // wx/wz: äußerste Ballposition (Park: Hecke, Hof: Bande); yard: Banden, von denen der Ball zurückprallt
 export const PITCH = { x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false, goalW: 2.1, goalH: 2.05, goalD: 1.6 };
 export const PLACES = [{ name: 'Park', x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false }, { name: 'Hinterhof', x: 13.5, z: 7.8, wx: 13.66, wz: 7.65, yard: true }];
-export function setPitch(i: number) { const { name, ...p } = PLACES[i]; Object.assign(PITCH, p); U.yard.value = p.yard ? 1 : 0; }
+export function setPitch(i: number) { const { name, ...p } = PLACES[i]; Object.assign(PITCH, p); U.yard.value = p.yard ? 1 : 0; PUDDLES[i].forEach((q, k) => U.pud.value[k].set(...q)); }
+// Regen: Pfützen als Ellipsen (x, z, rx, rz). Dieselben Zahlen bremsen den Ball und spiegeln im Shader.
+export const WET = { on: false };
+const PUDDLES: [number, number, number, number][][] = [
+  [[-7.5, -5.5, 2.7, 1.35], [6.5, 5.6, 2.9, 1.4], [12.2, -6.4, 2.1, 1.15], [-12.4, 6.2, 2.2, 1.2], [2.4, -2.8, 1.6, .85], [-3, 8.4, 1.8, .95], [-10, -23.2, 4, 1.1], [9, -22.6, 3.6, 1]],
+  [[-5.2, -3.6, 2, 1], [5.4, 3.5, 2.2, 1.1], [9.3, -4.2, 1.5, .9], [-9.6, 4.2, 1.6, .9], [.6, -5.8, 1.7, .7], [-1.4, 5, 1.4, .7], [16.4, 1.2, 1.1, 1.5], [-16.4, -2, 1.1, 1.7]]];
+/** Wassertiefe 0..1 an einer Stelle, trocken immer 0 */
+export function puddle(x: number, z: number) { if (!WET.on) return 0; let m = 0; for (const q of U.pud.value) { const a = (x - q.x) / q.z, b = (z - q.y) / q.w; m = Math.max(m, 1 - a * a - b * b); } return m; }
 
 export const TREES = [
   { x: -23, z: -15.5, r: 3.2 }, { x: -14, z: -17.4, r: 2.7 }, { x: -4.5, z: -15.6, r: 3.1 }, { x: 7, z: -17.6, r: 2.6 },
@@ -17,6 +24,7 @@ export const U = {
   time: { value: 0 }, tile: { value: null as any }, mask: { value: null as any }, leaf: { value: null as any },
   sun: { value: new THREE.Vector3(-.62, .62, .48).normalize() }, sh: { value: SHADOW }, focus: { value: new THREE.Vector2() },
   tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 }, yard: { value: 0 },
+  wet: { value: 0 }, pud: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 1, 1)) }, rt: { value: 0 }, refl: { value: null as any }, reflM: { value: new THREE.Matrix4() }, reflOn: { value: 0 }, rip: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, -99)) },
 };
 // Tageszeiten: Lichtfarbe, Schattenfarbe, Himmel, Schattenlänge, Lampen
 export interface Mood { name: string; tl: [number, number, number]; ts: [number, number, number]; sky: [string, string, string]; len: number; lamp: number; night: number; glow: [number, number, number] }
@@ -26,11 +34,16 @@ export const MOODS: Mood[] = [
   { name: 'Abend', tl: [1.13, .84, .68], ts: [.98, .78, 1.08], sky: ['#ffb070', '#5a4d9e', '#ff9f86'], len: 1.35, lamp: .55, night: .25, glow: [.3, .12, .06] },
   { name: 'Nacht', tl: [.5, .66, .98], ts: [.55, .6, 1], sky: ['#2f4a86', '#0c1638', '#4a5f98'], len: .8, lamp: 1, night: 1, glow: [.0, .02, .07] },
 ];
-export function setMood(i: number) { const m = MOODS[i], base = -SUN.x / SUN.y; U.tl.value.set(...m.tl); U.ts.value.set(...m.ts); U.skyA.value.set(m.sky[0]); U.skyB.value.set(m.sky[1]); U.cloud.value.set(m.sky[2]); U.lamp.value = m.lamp; U.night.value = m.night; SHADOW.set(base * m.len, -SUN.z / SUN.y * m.len); return m; }
+const GREY = ['#c3ced2', '#7890a0', '#e4e8e6'], WL = [.8, .88, .98], WS = [1.12, 1.16, 1.22];
+/** Tageszeit setzen; bei Regen grauer Himmel, weiches Licht, Lampen schon am Tag */
+export function setMood(i: number) {
+  const m = { ...MOODS[i] }; if (WET.on) { const k = [.92, .9, .45, .2][i]; m.tl = m.tl.map((v, j) => v * WL[j]) as Mood['tl']; m.ts = m.ts.map((v, j) => v * WS[j]) as Mood['ts']; m.sky = m.sky.map((c, j) => '#' + new THREE.Color(c).lerp(new THREE.Color(GREY[j]), k).getHexString()) as Mood['sky']; if (i === 3) { m.tl = [.52, .7, 1.05]; m.ts = [.78, .9, 1.4]; } m.len = .22; m.lamp = Math.max(.42, m.lamp); m.glow = m.glow.map(v => v * .35) as Mood['glow']; } U.wet.value = +WET.on;
+  const base = -SUN.x / SUN.y; U.tl.value.set(...m.tl); U.ts.value.set(...m.ts); U.skyA.value.set(m.sky[0]); U.skyB.value.set(m.sky[1]); U.cloud.value.set(m.sky[2]); U.lamp.value = m.lamp; U.night.value = m.night; SHADOW.set(base * m.len, -SUN.z / SUN.y * m.len); return m; }
 export function initPaint() { U.tile.value = strokeTile(); U.mask.value = shadeMask(TREES, SHADOW); U.leaf.value = leafCard(); }
 
 export const COMMON = /* glsl */`
-uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp, yard;
+uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp, yard, wet; uniform vec4 pud[8];
+float pudAt(vec2 p){ float m=wet>.5?-2.:-9.; if(wet>.5) for(int i=0;i<8;i++){ vec2 d=(p-pud[i].xy)/pud[i].zw; m=max(m,1.-dot(d,d)); } return m; }
 vec3 lampAt(vec3 w){ if(lamp<=0.) return vec3(0.); if(yard>.5){ float s=0.; for(int i=0;i<4;i++){ vec3 d=w-vec3(-12.+float(i)*8.,3.,-7.); s+=exp(-dot(d,d)/9.); } vec2 q=w.xz/vec2(13.,8.); return lamp*(vec3(1.,.72,.38)*(s*.9+exp(-pow(w.z+7.,2.)/9.)*.3)+vec3(.95,.80,.56)*.5*exp(-dot(q,q)*dot(q,q)*.5)); } float s=0.; for(int i=0;i<5;i++){ vec2 d=w.xz-vec2(-18.+float(i)*9.75,-19.4); s+=exp(-dot(d,d)/13.); } float z=w.z+13.4; vec2 q=w.xz/vec2(17.,10.); return lamp*(vec3(1.,.72,.38)*(s*.95+exp(-z*z/7.)*.42)+vec3(.82,.80,.66)*.42*exp(-dot(q,q)*dot(q,q)*.6)); }
 vec2 sway(vec2 p){ return vec2(sin(time*.7+p.y*.4)+.5*sin(time*1.7+p.x*.6), cos(time*.6+p.x*.5))*.0011; }
 vec2 maskAt(vec2 p){ return texture2D(mask, p/${MASK.toFixed(1)}+.5+sway(p)).rg; }
@@ -51,6 +64,7 @@ vec3 ground(vec2 p, out float lit){
   float dirt=smoothstep(.42,.62,m.g+(a.g-.5)*.4);
   L=mix(L,mix(vec3(.72,.58,.33),vec3(.84,.72,.45),v),dirt*.75);
   S=mix(S,mix(vec3(.27,.28,.21),vec3(.36,.35,.25),v),dirt*.7);
+  if(wet>.5){ float mud=smoothstep(-.32,-.05,pudAt(p)+(a.b-.5)*.5+(b.g-.5)*.4); L=mix(L*vec3(.82,.95,.84),vec3(.46,.37,.25),mud*.75); S=mix(S*vec3(1.05,1.2,1.1),vec3(.28,.25,.22),mud*.75); }
   // Kanten zwischen Licht und Schatten leuchten etwas satter
   L*=tl; S*=ts; vec3 col=mix(S,L,lit);
   col=mix(col,vec3(.38,.54,.20)*mix(ts,tl,.6),(1.-abs(lit*2.-1.))*.35);
@@ -64,6 +78,18 @@ vec3 ground(vec2 p, out float lit){
   col=mix(col,mix(vec3(.62,.76,.66)*ts,vec3(.97,.97,.84)*tl,lit),l*.82);
   return col*(1.+lampAt(vec3(p.x,0.,p.y))*1.25);
 }`;
+
+/** Wasser: Spiegelung, Tropfenringe, Wellen von Ball und Schuhen */
+export const WATER = /* glsl */`
+uniform float rt, reflOn; uniform sampler2D refl; uniform mat4 reflM; uniform vec3 rip[8], skyA, skyB;
+vec2 h2(vec2 c){ return fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5); }
+vec2 drops(vec2 p){ vec2 n=vec2(0.); for(int i=0;i<2;i++){ vec2 q=p*(1.5+float(i)*.7)+float(i)*7.3, c=floor(q); vec2 h=h2(c); float t=rt*(.9+h.y*.5)+h.x, k=floor(t); t-=k; vec2 o=.32+.36*h2(c+k*3.1), d=fract(q)-o; float r=length(d), e=r-t*.34; n+=d/max(r,.01)*sin(e*52.)*exp(-abs(e)*24.)*(1.-t); } return n; }
+vec2 waves(vec2 p){ vec2 n=vec2(0.); for(int i=0;i<8;i++){ float a=rt-rip[i].z; if(a<0.||a>2.) continue; vec2 d=p-rip[i].xy; float r=length(d), e=r-a*1.5-.08; n+=d/max(r,.01)*sin(e*20.)*exp(-abs(e)*6.)*exp(-a*2.2); } return n; }
+vec3 water(vec3 col, vec3 w, float deep, float sheen){
+  vec3 V=normalize(cameraPosition-w); vec2 n=drops(w.xz)*.55+waves(w.xz)*1.3; n*=mix(.35,1.,deep);
+  vec4 q=reflM*vec4(w,1.); vec2 u=q.xy/q.w+n*vec2(.035,.05); vec3 r=mix(skyA,skyB,.45); if(reflOn>.5) r=texture2D(refl,clamp(u,.002,.998)).rgb;
+  float f=mix(.52,.95,pow(1.-clamp(V.y,0.,1.),2.)); vec3 pool=mix(col*vec3(.42,.47,.55),mix(r,mix(skyA,skyB,.3),.16)*vec3(.95,.99,1.03),f); pool+=max(0.,n.x*.6-n.y)*.32*mix(ts,tl,.5);
+  return mix(mix(col,r,sheen*f)+max(0.,-n.y)*sheen*.5,pool,deep); }`;
 
 const SKIN_V = /* glsl */`
 #include <common>
@@ -151,6 +177,8 @@ export function flatShadow() {
         w=modelMatrix*w; float h=max(w.y,0.); w.xz+=sh*h; w.y=.04; vP=w.xz;
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
-    fragmentShader: COMMON + `varying vec2 vP; void main(){ gl_FragColor=vec4(.09,.21,.18,mix(.3,.68,litAt(vP))); }`,
+    fragmentShader: COMMON + `varying vec2 vP; void main(){ gl_FragColor=vec4(.09,.21,.18,mix(.3,.68,litAt(vP))*(1.-wet*.45)); }`,
   });
 }
+
+PUDDLES[0].forEach((q, k) => U.pud.value[k].set(...q));

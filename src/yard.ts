@@ -1,7 +1,7 @@
 // Hinterhof: Asphalt mit Kreidebildern, Graffitimauer, Banden, Häuser ringsum, Wäsche, Katze, Lichterkette
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { U, COMMON, PLACES, paint, flatShadow } from './paint';
+import { U, COMMON, WATER, WET, PLACES, paint, flatShadow } from './paint';
 import { bricks, chalk, yardMask, rnd, rr } from './textures';
 import { Kid, Look } from './kid'; import { lights, parts } from './life'; import { sfx } from './sound';
 import { tools } from './world';
@@ -10,16 +10,18 @@ export function buildYard(root: THREE.Object3D, fc: { map: THREE.Texture; glow: 
   // ---- Boden: Asphalt im Käfig, Pflaster drumherum
   const inks = { value: chalk(P.x, BZ) }, floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 80).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: { ...U, art: inks }, vertexShader: `varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: COMMON + `uniform sampler2D art; varying vec3 w;
+    fragmentShader: COMMON + WATER + `uniform sampler2D art; varying vec3 w;
     void main(){ vec2 p=w.xz; vec3 a=texture2D(tile,p/5.1).rgb, b=texture2D(tile,p.yx/14.+.3).rgb, c=texture2D(tile,p*vec2(.03,.041)+.2).rgb; float v=a.r*.5+b.g*.5;
       float lit=smoothstep(.44,.56,maskAt(p).r+(a.b-.5)*.16);
       vec3 L=mix(vec3(.74,.66,.55),vec3(.90,.82,.68),smoothstep(.25,.75,v)); L=mix(L,vec3(.80,.62,.50),smoothstep(.5,.7,c.g+(a.b-.5)*.3)*.45); vec3 S=mix(vec3(.33,.34,.46),vec3(.45,.44,.54),smoothstep(.25,.8,v)); S=mix(S,vec3(.28,.36,.44),smoothstep(.5,.7,c.r)*.5);
       float cr=abs(sin(p.x*.62+b.g*5.)+sin(p.y*.9+a.b*1.6+b.r*4.)); float crack=(1.-smoothstep(.0,.035,cr))*step(.52,b.b); L*=1.-crack*.3; S*=1.-crack*.25;   // Risse
       vec2 q=abs(p); float out_=max(step(${BX.toFixed(2)},q.x),step(${BZ.toFixed(2)},q.y)); vec2 s=vec2(p.x/.62+step(1.,mod(p.y/.42,2.))*.5,p.y/.42); vec2 f=abs(fract(s)-.5); float joint=smoothstep(.40,.47,max(f.x,f.y)); float r=fract(sin(dot(floor(s),vec2(12.9,78.2)))*43758.5);
       L=mix(L,mix(vec3(.72,.56,.46),vec3(.84,.70,.56),r)*(1.-joint*.35),out_); S=mix(S,mix(vec3(.30,.29,.40),vec3(.40,.37,.47),r)*(1.-joint*.35),out_);
+      if(wet>.5){ L*=vec3(.66,.68,.72); S*=vec3(.78,.80,.84); }
       L*=tl; S*=ts; vec3 k=mix(S,L,lit); k=mix(k,vec3(.78,.55,.46)*mix(ts,tl,.6),(1.-abs(lit*2.-1.))*.3);
       vec4 t=texture2D(art,vec2(p.x/28.+.5,.5-p.y/16.)); float on=t.a*(1.-out_)*(.5+.5*smoothstep(.2,.6,a.g)); vec3 ink=t.rgb/max(t.a,.01); k=mix(k,ink*mix(vec3(.70,.74,.88)*ts,vec3(1.)*tl,lit),clamp(on,0.,1.)*.85);
-      gl_FragColor=vec4(k*(1.+lampAt(vec3(p.x,0.,p.y))*1.25),1.); }`,
+      k*=1.+lampAt(vec3(p.x,0.,p.y))*1.25; if(wet>.5) k*=1.-.42*smoothstep(-.42,-.02,pudAt(p)+(a.b-.5)*.3); if(wet>.5) k=water(k,w,smoothstep(.015,.075,pudAt(p)+(a.b-.5)*.2+(b.g-.5)*.2-.02),.16+.26*smoothstep(.35,.65,c.g));
+      gl_FragColor=vec4(k,1.); }`,
   })); floor.renderOrder = -2; group.add(floor);
 
   // ---- Mauern: hinten hoch mit Graffiti, an den Seiten Banden, davor nur eine Kante mit Zaun
@@ -71,9 +73,9 @@ export function buildYard(root: THREE.Object3D, fc: { map: THREE.Texture; glow: 
   const { tint, egg } = parts, cat = new THREE.Group(), tail = new THREE.Group(), cmat = paint({ double: true, noShade: true }), O = '#e08a3c', W = '#fbeed6'; cat.add(new THREE.Mesh(mergeGeometries([egg(0, .24, 0, .085, .095, .2, O), egg(0, .23, .1, .07, .08, .09, W), egg(0, .37, .22, .085, .08, .08, O), egg(0, .345, .285, .04, .03, .03, W), egg(-.035, .385, .29, .014, .018, .01, '#2a2226'), egg(.035, .385, .29, .014, .018, .01, '#2a2226'), tint(new THREE.ConeGeometry(.035, .08, 4).translate(-.05, .465, .21), O), tint(new THREE.ConeGeometry(.035, .08, 4).translate(.05, .465, .21), O)])!, cmat));
   const lg = egg(0, -.09, 0, .026, .1, .03, O), legs = [[-.045, .12], [.045, .12], [-.045, -.13], [.045, -.13]].map(([x, z]) => { const m = new THREE.Mesh(lg, cmat); m.position.set(x, .2, z); cat.add(m); return m; }); tail.position.set(0, .27, -.19); tail.add(new THREE.Mesh(egg(0, .15, -.03, .024, .17, .026, O), cmat)); cat.add(tail); group.add(cat); const K = { x: -3, d: 1, t: 3, sit: false, ph: 0, miau: 9, h: 0 };
   const fans = ([[-9, 0], [-8, 2], [8.6, 1], [9.5, 0]] as const).map(([x, k]) => { const f = new Kid(looks[k]); f.root.position.set(x, WALL - .36, -BZ - .16); f.root.userData.y = WALL - .36; f.sit(); group.add(f.root); return f; });
-  const life = { update(dt: number, b: THREE.Vector3, _p: unknown, party: boolean, quiet: boolean) {
+  const life = { dry: [cm, cat] as THREE.Object3D[], update(dt: number, b: THREE.Vector3, _p: unknown, party: boolean, quiet: boolean) {
     if ((K.t -= dt) < 0) { K.sit = !K.sit; K.t = K.sit ? rr(2, 6) : rr(3, 8); if (!K.sit && rnd() > .5) K.d *= -1; } if (Math.abs(K.x) > 6 && K.x * K.d > 0) K.d *= -1; if (!K.sit) { K.x += K.d * dt * .75; K.ph += dt * 7; } const look = K.sit ? Math.atan2(b.x - K.x, 8) : K.d * Math.PI / 2; K.h += (look - K.h) * Math.min(1, dt * 5);
-    cat.position.set(K.x, WALL + .13 + (party ? Math.abs(Math.sin(U.time.value * 9)) * .08 : 0), -BZ - .02); cat.rotation.y = K.h; cat.rotation.x = K.sit ? -.3 : 0; legs.forEach((l, i) => l.rotation.x = K.sit ? .3 : Math.sin(K.ph + (i === 0 || i === 3 ? 0 : Math.PI)) * .5); tail.rotation.z = Math.sin(U.time.value * 2.2) * .5; tail.rotation.x = K.sit ? -1 : -.35; if ((K.miau -= dt) < 0) { K.miau = rr(14, 30); if (!quiet) sfx.meow(); }
+    cat.position.set(K.x, WALL + .13 + (party ? Math.abs(Math.sin(U.time.value * 9)) * .08 : 0), -BZ - .02); cat.rotation.y = K.h; cat.rotation.x = K.sit ? -.3 : 0; legs.forEach((l, i) => l.rotation.x = K.sit ? .3 : Math.sin(K.ph + (i === 0 || i === 3 ? 0 : Math.PI)) * .5); tail.rotation.z = Math.sin(U.time.value * 2.2) * .5; tail.rotation.x = K.sit ? -1 : -.35; if ((K.miau -= dt) < 0) { K.miau = rr(14, 30); if (!quiet && !WET.on) sfx.meow(); }
   } };
   return { group, fans, life, mask: yardMask() as THREE.Texture };
 }

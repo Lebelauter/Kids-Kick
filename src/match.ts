@@ -1,6 +1,6 @@
 // Spiellogik 4 gegen 4: Spieler, Ball, Torwart, KI. Ohne Grafik und DOM, daher auch als schneller Test lauffähig.
 import * as THREE from 'three';
-import { PITCH } from './paint';
+import { PITCH, WET, puddle } from './paint';
 import type { Goal } from './goal';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
 export const BALL_R = .15; const G = 9.81, rand = Math.random;
@@ -29,7 +29,7 @@ export class Player {
   constructor(public id: number, public team: number, public gk: boolean, public home: [number, number]) {}
   get speed() { return Math.hypot(this.v.x, this.v.z); }
 }
-export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step' | 'air' | 'trick' | 'wall'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
+export type Ev = { t: 'touch' | 'kick' | 'pass' | 'bounce' | 'post' | 'net' | 'goal' | 'dash' | 'save' | 'tackle' | 'slide' | 'end' | 'golden' | 'step' | 'air' | 'trick' | 'wall' | 'splash'; air?: AirKind; trick?: TrickKind; ok?: boolean; p?: V; pow?: number; who?: Player; v?: V };
 export type Btn = 'shoot' | 'pass' | 'thru' | 'chip' | 'dash' | 'trick';
 export type TrickKind = 'step' | 'tunnel' | 'lob';
 export interface Trick { k: TrickKind; t: number; dx: number; dz: number; side: number; foe: Player | null; ok: boolean; done: boolean }
@@ -112,8 +112,8 @@ export class Match {
   }
 
   // ---------- Vorhersage
-  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
-  private tmp = new V3();
+  ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : WET.on ? 1.55 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
+  private tmp = new V3(); private splashT = 0;
   intercept(p: Player) {
     const sp = 6.6 * (p.team ? this.level.speed : 1), y0 = this.ball.p.y, vy = this.ball.v.y;
     for (let t = 0; t < 2.6; t += .08) { const y = y0 + vy * t - G / 2 * t * t; if (y > 1.1) continue; this.ballAt(t, this.tmp); if (d2(p.p, this.tmp) - .5 < sp * t) return { x: this.tmp.x, z: this.tmp.z, t }; }
@@ -134,12 +134,14 @@ export class Match {
       const s = c * 2.4 - d * .035 + this.lane(p.p, m.p, p.team) * .35 + (thru ? x * this.side(p.team) * .03 : 0) - (m.gk ? .9 : 0) - (d < 2 ? .6 : 0); if (s > bs) { bs = s; best = m; }
     } return best;
   }
+  /** Meter Pfütze auf dem Weg */
+  private soak(a: V, b: V) { if (!WET.on) return 0; let n = 0; for (let i = .05; i < 1; i += .1) if (puddle(lerp(a.x, b.x, i), lerp(a.z, b.z, i)) > 0) n++; return n * .1 * d2(a, b); }
   pass(p: Player, m: Player, kind: 'pass' | 'thru' | 'chip') {
     const b = this.ball, s = this.side(p.team), at = new V3(); let t = .5, v0 = 10;
     for (let i = 0; i < 3; i++) {
       const lead = kind === 'pass' ? t * .85 : t * .5; at.set(m.p.x + m.v.x * lead, 0, m.p.z + m.v.z * lead);
       if (kind === 'thru') { const room = Math.max(0, PITCH.x - 2.8 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
-      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + 5 * d), 7.5, 17); t = d / (v0 * .82); }
+      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + (WET.on ? 3.5 : 5) * d + this.soak(b.p, at) * 7), WET.on ? 6.8 : 7.5, 17); t = d / (v0 * .82); }
     }
     const err = (rand() - .5) * (this.human(p) ? .03 : this.lv(p.team).aim * .7), a = Math.atan2(at.z - b.p.z, at.x - b.p.x) + err, d = d2(at, b.p);
     this.headBall = rand() < .45; if (kind === 'chip') { v0 = d / t * 1.04; b.v.set(Math.cos(a) * v0, G * t / 2 - b.p.y / t, Math.sin(a) * v0); } else b.v.set(Math.cos(a) * v0, .4, Math.sin(a) * v0);
@@ -272,12 +274,12 @@ export class Match {
     let ix = w.x, iz = w.z; if (p.stun > 0) ix = iz = 0; const il = Math.hypot(ix, iz), own = this.owner === p, f = p.team === 1 ? this.level.speed : this.human(p) ? 1 : .96;
     if (p.stun > 0) p.air = null;
     if (p.air) { this.airStep(p, dt); p.accX = p.accZ = 0; }
-    else if (p.slide >= 0) { p.slide += dt; p.v.multiplyScalar(Math.exp(-dt * (p.slide < .3 ? 1.2 : 6))); if (p.slide > .5) { p.slide = -1; p.stun = p.hit ? .16 : .42; } p.accX = p.accZ = 0; }
+    else if (p.slide >= 0) { p.slide += dt; p.v.multiplyScalar(Math.exp(-dt * (p.slide < .3 ? WET.on ? .5 : 1.2 : WET.on ? 4 : 6))); if (p.slide > .5) { p.slide = -1; p.stun = p.hit ? .16 : .42; } p.accX = p.accZ = 0; }
     else if (p.diveT >= 0) { p.diveT += dt; const k = p.diveT < .42 ? 1 : Math.exp(-dt * 9); p.v.x *= Math.exp(-dt * 8); p.v.z = p.diveT < .42 ? p.dive * p.diveV : p.v.z * k; if (p.diveT > .95) { p.diveT = -1; p.dive = 0; } }
     else {
       const spr = w.sprint && p.stam > .02 && !p.gk; p.stam = clamp(p.stam + (spr && il > .3 ? -dt / (this.human(p) ? 5 : 7) : dt / 4), 0, 1);
       let top = (spr ? 7.9 : 5.5) * f * (own ? .93 : 1); if (p.gk) top = w.sprint ? 5.6 : 4; if (p.charge > 0) top *= .84; if (p.kick) top *= .65; if (p.dash > 0) top = 10.3; if (p.poke >= 0) top *= .8; if (p.trick?.k === 'step' && !p.trick.done) top *= .62;
-      const tx = ix * top - p.v.x, tz = iz * top - p.v.z, tl = Math.hypot(tx, tz), acc = (il > .1 ? lerp(38, 23, clamp(p.speed / 8, 0, 1)) : 20) * (p.dash > 0 ? 2.4 : 1), k = Math.min(1, acc * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt, dt * 14);
+      const tx = ix * top - p.v.x, tz = iz * top - p.v.z, tl = Math.hypot(tx, tz), acc = (il > .1 ? lerp(38, 23, clamp(p.speed / 8, 0, 1)) : 20) * (p.dash > 0 ? 2.4 : 1) * (WET.on ? .84 : 1), k = Math.min(1, acc * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt, dt * 14);
       if (own && p.gk) p.head += wrap(this.side(p.team) * Math.PI / 2 - p.head) * Math.min(1, dt * 8);
       const face = p.gk && !own || (!own && !this.human(p) && p.speed < 3); let h = p.head; if (face) h = Math.atan2(b.p.x - p.p.x, b.p.z - p.p.z); else if (p.speed > .5 && !(p.gk && own)) h = Math.atan2(p.v.x, p.v.z); if (p.poke < 0 && p.stun <= 0) p.head += wrap(h - p.head) * Math.min(1, dt * (face ? 8 : 15));
     }
@@ -337,8 +339,8 @@ export class Match {
     const air = b.p.y > BALL_R + .01, s = b.v.length(); b.v.multiplyScalar(1 - Math.min(.5, .0075 * s * dt)); b.v.y -= G * dt;
     if (Math.abs(b.curl) > .01) { const h = Math.hypot(b.v.x, b.v.z); if (h > 1) { const cx = -b.v.z / h, cz = b.v.x / h, f = b.curl * h * .42 * dt; b.v.x += cx * f; b.v.z += cz * f; } b.curl *= Math.exp(-dt * .9); }
     b.p.addScaledVector(b.v, dt);
-    if (b.p.y < BALL_R) { b.p.y = BALL_R; if (b.v.y < -1.1) { this.emit('bounce', b.p, { pow: -b.v.y }); b.v.y *= -.56; b.v.x *= .86; b.v.z *= .86; b.curl *= .4; } else b.v.y = 0; }
-    if (!air) { const h = Math.hypot(b.v.x, b.v.z), f = Math.max(0, 1 - (1.7 + h * .1) * dt / Math.max(h, .01)); b.v.x *= f; b.v.z *= f; }
+    if (b.p.y < BALL_R) { b.p.y = BALL_R; if (b.v.y < -1.1) { this.emit('bounce', b.p, { pow: -b.v.y }); const pd = puddle(b.p.x, b.p.z) > 0, e = pd ? .72 : WET.on ? .95 : .86; if (pd) { this.emit('splash', b.p, { pow: 5 - b.v.y }); this.splashT = .14; } b.v.y *= pd ? -.26 : -.56; b.v.x *= e; b.v.z *= e; b.curl *= .4; } else b.v.y = 0; }
+    if (!air) { const h = Math.hypot(b.v.x, b.v.z), f = Math.max(0, 1 - ((WET.on ? 1.05 : 1.7) + h * (WET.on ? .07 : .1) + Math.min(1, puddle(b.p.x, b.p.z) * 3) * 6.5) * dt / Math.max(h, .01)); b.v.x *= f; b.v.z *= f; if ((this.splashT -= dt) < 0 && h > 1.8 && puddle(b.p.x, b.p.z) > 0) { this.splashT = .1; this.emit('splash', b.p, { pow: h, v: b.v.clone() }); } }
     for (const g of this.goals) {
       const gx = g.side * PITCH.x, rr = BALL_R + .055, hit = (dx: number, dy: number, dz: number) => { const d = Math.hypot(dx, dy, dz); if (d < rr && d > 1e-5) { n.set(dx / d, dy / d, dz / d); b.p.addScaledVector(n, rr - d); const vn = b.v.dot(n); if (vn < 0) { b.v.addScaledVector(n, -vn * 1.62); if (vn < -3) this.emit('post', b.p); } } };
       for (const z of [-PITCH.goalW, PITCH.goalW]) if (b.p.y < PITCH.goalH) hit(b.p.x - gx, 0, b.p.z - z); if (Math.abs(b.p.z) < PITCH.goalW) hit(b.p.x - gx, b.p.y - PITCH.goalH, 0);

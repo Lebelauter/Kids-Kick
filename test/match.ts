@@ -1,6 +1,6 @@
 // KI-Partien ohne Grafik: node test/run-match.mjs – misst Tore, Pässe, Paraden und Hänger
-import * as THREE from 'three'; import { Goal } from '../src/goal'; import { setPitch, PITCH } from '../src/paint'; import { Match, LEVELS, BALL_R } from '../src/match';
-const N = +(process.argv[2] ?? 6), S = 1 / 120, ARG = process.argv[3] ?? '', PART = ARG.replace('@hof', ''); if (ARG.endsWith('@hof')) { setPitch(1); console.log = (l => (...a: any[]) => l('HOF', ...a))(console.log); }
+import * as THREE from 'three'; import { Goal } from '../src/goal'; import { setPitch, PITCH, WET } from '../src/paint'; import { Match, LEVELS, BALL_R } from '../src/match';
+const N = +(process.argv[2] ?? 6), S = 1 / 120, ARG = process.argv[3] ?? '', PART = ARG.replace('@hof', '').replace('+regen', ''); if (ARG.includes('+regen')) { WET.on = true; console.log = (l => (...a: any[]) => l('REGEN', ...a))(console.log); } if (ARG.includes('@hof')) { setPitch(1); console.log = (l => (...a: any[]) => l('HOF', ...a))(console.log); }
 for (const lv of PART === 'ki' ? [0, 1, 2] : []) {
   const sum = { goals: [0, 0], pass: [0, 0], ok: [0, 0], shot: [0, 0], save: [0, 0], tackle: [0, 0], head: [0, 0], volley: [0, 0], bike: [0, 0], airGoal: [0, 0], trick: [0, 0], fooled: [0, 0] }; let stuck = 0, bad = 0, far = 0, own = [0, 0], loose = 0, steps = 0;
   for (let i = 0; i < N; i++) {

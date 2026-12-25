@@ -34,7 +34,7 @@ export function buildLife(scene: THREE.Object3D, carGeo: THREE.BufferGeometry[])
   for (const x of [-18, -8.5, 1.5, 11.5, 21]) { bp.push(x, 3.6, -19.3); bc.push(1, .8, .45); bs.push(9); }
   scene.add(lights(bp, bc, bs, wire));
 
-  return { birds, dog: D, walkers, update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean) {
+  return { dry: [flies] as THREE.Object3D[], birds, dog: D, walkers, update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean) {
     carX += carDir * dt * 6.5; if (Math.abs(carX) > 62) { carDir = -Math.sign(carX); carX = carDir * -62; } car.position.set(carX, 0, carDir > 0 ? -25.2 : -23.4); car.rotation.y = carDir > 0 ? 0 : Math.PI; car.position.y = Math.abs(Math.sin(carX * 1.7)) * .015;
     const tx = THREE.MathUtils.clamp(ball.x, -17, 17), dx = tx - D.x, want = Math.abs(dx) < 1.2 ? 0 : Math.sign(dx) * Math.min(6.2, Math.abs(dx) * 1.6); D.v += (want - D.v) * Math.min(1, dt * 4); D.x += D.v * dt; const sp = Math.abs(D.v), run = Math.min(1, sp / 2), hw = sp > .4 ? Math.sign(D.v) * Math.PI / 2 : 0; D.h += Math.atan2(Math.sin(hw - D.h), Math.cos(hw - D.h)) * Math.min(1, dt * 9); D.ph += dt * (3 + sp * 2.3);
     dog.position.set(D.x, 0, D.z); dog.rotation.y = D.h; inner.position.y = run * Math.abs(Math.sin(D.ph)) * .09 + (party ? Math.abs(Math.sin(D.ph * 3)) * .2 : 0); inner.rotation.x = run * Math.sin(D.ph * 2) * .1; legs.forEach((l, i) => l.rotation.x = run * Math.sin(D.ph * 2 + (i < 2 ? 0 : 2.2) + (i % 2) * .5) * .85); tail.rotation.z = Math.sin(D.ph * 5) * .5; if ((D.bark -= dt) < 0) { D.bark = rr(9, 22); if (!quiet) sfx.bark(); }

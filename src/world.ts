@@ -1,6 +1,6 @@
 // Wiese, Gras, Bäume, Straße, Häuser, Bänke, Auto, Himmel
 import * as THREE from 'three';
-import { U, COMMON, GROUND, TREES, paint, flatShadow } from './paint';
+import { U, COMMON, GROUND, WATER, TREES, paint, flatShadow } from './paint';
 import { facades, rnd, rr } from './textures';
 import { Kid, Look } from './kid';
 import { buildLife } from './life';
@@ -52,7 +52,7 @@ export function buildWorld(root: THREE.Scene) {
   // ---- Boden
   const gmat = new THREE.ShaderMaterial({
     uniforms: U, vertexShader: `varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: COMMON + GROUND + `varying vec3 w;
+    fragmentShader: COMMON + GROUND + WATER + `varying vec3 w;
     void main(){ float lit; vec3 c=ground(w.xz,lit); vec3 a=texture2D(tile,w.xz/9.).rgb, b=texture2D(tile,w.zx/23.).rgb;
       float edge=(a.b-.5)*.7+(b.b-.5)*.6;
       float path=smoothstep(.0,.12,${STREET.toFixed(1)}-w.z+edge);
@@ -60,6 +60,7 @@ export function buildWorld(root: THREE.Scene) {
       vec3 d=mix(vec3(.40,.34,.40),vec3(.52,.42,.44),a.g)*ts;
       c=mix(c,mix(d,s,lit)*(1.+lampAt(w)*1.5),path);
       float kerb=smoothstep(.0,.08,-28.2-w.z)*smoothstep(.0,.08,w.z+28.6); c=mix(c,mix(vec3(.5,.43,.45),vec3(.97,.87,.68),lit)*mix(ts,tl,lit),kerb*.8);
+      if(wet>.5){ float k=smoothstep(.015,.075,pudAt(w.xz)+(a.b-.5)*.22-.02); c*=mix(1.,.80,path); c=water(c,w,k,path*.3*smoothstep(.3,.7,a.g)); }
       gl_FragColor=vec4(c,1.); }`,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(260, 200).rotateX(-Math.PI / 2), gmat); floor.renderOrder = -2; scene.add(floor);
@@ -85,12 +86,12 @@ export function buildWorld(root: THREE.Scene) {
       void main(){ vec2 S=vec2(34.,38.); vec2 r=mod(off.xy*S-focus,S)-S*.5+focus; float lit; vec3 g=ground(r,lit); vec2 m=maskAt(r);
         float outer=max(smoothstep(18.6,20.,abs(r.x)),smoothstep(11.8,13.2,abs(r.y)));
         float h=mix(.055,.15,off.z*off.z)*(1.-smoothstep(.35,.6,m.g))+outer*(.10+.2*off.z);
-        h*=smoothstep(${STREET.toFixed(1)}+.1,${STREET.toFixed(1)}+.9,r.y);
+        h*=1.-smoothstep(-.12,.1,pudAt(r)); h*=smoothstep(${STREET.toFixed(1)}+.1,${STREET.toFixed(1)}+.9,r.y);
         vec2 e=abs(r-focus)/(S*.5); h*=1.-smoothstep(.85,1.,max(e.x,e.y));
         vec3 p=vec3(position.x*(1.+outer),position.y*h,position.z*(1.+outer)); float w=sin(time*2.2+r.x*.5+r.y*.3)+.5*sin(time*4.3+r.x*1.7); p.x+=tip*h*(.25*w+.25);
         vC=g*mix(.93,mix(1.12,1.2,lit),tip)+tip*vec3(.05,.05,0.)*lit; gl_Position=projectionMatrix*viewMatrix*vec4(p.x+r.x,p.y,p.z+r.y,1.); }`,
     fragmentShader: `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }`,
-  })); grass.frustumCulled = false; scene.add(grass);
+  })); grass.frustumCulled = false; grass.userData.dry = true; scene.add(grass);
 
   // ---- Laubkarten für Bäume, Büsche, Blumen
   const leaves: Leaf[] = [], cluster = clusterInto(leaves);
@@ -150,8 +151,8 @@ export function buildWorld(root: THREE.Scene) {
   [[-19.4, 0], [-18.5, 1], [-9.6, 2], [3.2, 0], [4.1, 2], [12.4, 1]].forEach(([x, k]) => { const f = new Kid(looks[k]); f.root.position.set(x, 0, -14.3); f.sit(); scene.add(f.root); fans.push(f); });
   // Orte: der Hinterhof entsteht erst, wenn er gebraucht wird
   const park = { group: scene, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) as Life, mask: U.mask.value }; let yard: typeof park | null = null;
-  const world = { grass: gg, fans, life: park.life, place(i: number) { if (i && !yard) yard = buildYard(root, fc, looks); const p = i ? yard! : park; scene.visible = !i; if (yard) yard.group.visible = !!i; U.mask.value = p.mask; world.fans = p.fans; world.life = p.life; } };
+  const world = { group: scene, grass: gg, fans, life: park.life, place(i: number) { if (i && !yard) yard = buildYard(root, fc, looks); const p = i ? yard! : park; scene.visible = !i; if (yard) yard.group.visible = !!i; U.mask.value = p.mask; world.fans = p.fans; world.group = p.group; world.life = p.life; } };
   return world;
 }
-export type Life = { update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean): void };
+export type Life = { dry?: THREE.Object3D[]; walkers?: { k: Kid }[]; update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean): void };
 export const tools = { col, box, cyl, ball, norm, clusterInto, leafMesh, greens };
