@@ -1,6 +1,6 @@
 // Elfmeterschießen: alle Schüsse aufs rechte Tor. Mensch (Team 0) zielt selbst und steht bei gegnerischen Schüssen im Tor.
 import { MathUtils } from 'three';
-import { BALL_R, G, rand, type Match, type Player, type Seat } from './match';
+import { BALL_R, TREFF, G, rand, type Match, type Player, type Seat } from './match';
 import { PITCH } from './paint';
 const { clamp, lerp, smoothstep } = MathUtils, SPOT = 7, ROUNDS = 5, DIVE = .3;
 export class Shootout {
@@ -42,7 +42,7 @@ export class Shootout {
       if (this.t > this.wait) this.shoot(this.mine ? .45 : lerp(.2, .55, rand()) + (.3 - m.lv(S.team).aim) * 1.8);
     } else if (this.phase === 'lauf') {
       const f = clamp(this.t / .5, 0, 1), x0 = this.spot - 2.3, x1 = this.spot - .42, z0 = -.75, z1 = -.16; S.p.x = lerp(x0, x1, f); S.p.z = lerp(z0, z1, f); if (f < 1) S.v.set((x1 - x0) / .5, 0, (z1 - z0) / .5);
-      S.head = lerp(Math.atan2(x1 - x0, z1 - z0), Math.atan2(SPOT, this.target.z), f); if (f >= .8 && !this.hit) { this.hit = true; m.emit('kick', undefined, { who: S, pow: this.pow }); }
+      S.head = lerp(Math.atan2(x1 - x0, z1 - z0), Math.atan2(SPOT, this.target.z), f); if (this.t >= .51 - TREFF.schuss && !this.hit) { this.hit = true; m.emit('kick', undefined, { who: S, pow: this.pow }); }
       if (this.t >= .51) this.strike();
     }
     if (this.sk && this.phase !== 'fertig') { // Mensch im Tor: vorher tänzeln, ab dem Schuss hechten

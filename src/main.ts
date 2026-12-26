@@ -7,7 +7,7 @@ import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechse
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, marke, naechster, padName, reihe, wort, type Taste } from './pad';
-import { Match, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
+import { Match, Player, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
@@ -177,6 +177,7 @@ function start() {
 
   const n0 = new V3(), up = new V3(0, 0, 0);
   const AIRT = { head: 'Kopfball!', volley: 'Volley!', bike: 'Fallrückzieher!' }; let bullet = 0;
+  const drall = (p: Player) => p.kick && p.kick.dir !== null ? Math.atan2(Math.sin(p.kick.dir - p.head), Math.cos(p.kick.dir - p.head)) : 0; // Ballrichtung zum Körper
   function events() {
     for (const e of m.ev.splice(0)) { if (!menu && m.mode !== 'banner') rep.event(m.clock, e); von(e.p ? (e.p.x - focus.x) / 12 : 0); effect(e); von(0); }
   }
@@ -188,12 +189,12 @@ function start() {
       if (!again) { const t = e.t; if (t === 'kick') rumms(.35 + w * .4, .5, 130, e.mensch); else if (t === 'pass' && e.who) rumms(0, .3, 45, e.mensch); else if (t === 'tackle') rumms(.6, .4, 150); else if (t === 'save') rumms(.5, .5, 160); else if (t === 'post') rumms(.9, .6, 220); else if (t === 'goal') rumms(1, .8, 600); else if (t === 'elfer' && e.who) rumms(e.ok ? .9 : .3, .5, e.ok ? 400 : 180); }
       if (WET.on && ['slide', 'tackle', 'dash', 'trick'].includes(e.t) && puddle(p.x, p.z) > 0) { sfx.splash(8); rain.ripple(p.x, p.z); puff(n0.set(p.x, .06, p.z), 16, 3.2, 'water'); }
       if (e.t === 'air' && e.air) { if (e.air === 'head') sfx.kopf(); if (!again) { sfx.klatschen(3, 1.6); toast(AIRT[e.air], e.who?.team ? 'o' : ''); if (e.air === 'bike') bullet = .55; } puff(p, 14, 3.4, 'star'); shake = again ? 0 : .14; }
-      else if (e.t === 'trick' && e.who) { if (e.trick !== 'step') { const k = kids[e.who.id]; if (!again) { k.kick(1, e.trick === 'lob' ? .45 : .1); k.kickT = e.trick === 'lob' ? .02 : .05; } } if (!again && near) { if (e.who.team === 0 || e.ok) toast(e.trick === 'step' ? 'Übersteiger!' : e.trick === 'tunnel' ? e.ok ? 'Tunnel!' : 'Beine zu!' : 'Lupfer!', e.who.team ? 'o' : ''); sfx.trick(); if (e.ok && e.trick !== 'step') sfx.klatschen(2, 1.3, .24); if (e.who.team === 0 && e.ok) buzz(18); } puff(n0.set(p.x, .06, p.z), 7, 2, 'grass'); }
+      else if (e.t === 'trick' && e.who) { if (e.trick !== 'step') { const k = kids[e.who.id]; if (!again) k.kick(0, .2, e.trick === 'lob' ? 'chip' : 'pass', Math.max(0, Kid.trefft('chip') - (e.trick === 'lob' ? .12 : .1))); } if (!again && near) { if (e.who.team === 0 || e.ok) toast(e.trick === 'step' ? 'Übersteiger!' : e.trick === 'tunnel' ? e.ok ? 'Tunnel!' : 'Beine zu!' : 'Lupfer!', e.who.team ? 'o' : ''); sfx.trick(); if (e.ok && e.trick !== 'step') sfx.klatschen(2, 1.3, .24); if (e.who.team === 0 && e.ok) buzz(18); } puff(n0.set(p.x, .06, p.z), 7, 2, 'grass'); }
       else if (e.t === 'aus') { if (!menu) { sfx.whistle(1); toast(e.still === 'ecke' ? 'Ecke!' : e.still === 'abstoss' ? 'Abstoß' : 'Einwurf', e.pow ? 'o' : ''); if (e.still === 'ecke') sfx.klatschen(3, 1.5, .24); } }
       else if (e.t === 'ruhe') { rep.clear(); fokus(); }
       else if (e.t === 'wurf') sfx.pass(.35);
-      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(1, w);
-      else if (e.t === 'pass') { if (e.who && !again) { const k = kids[e.who.id]; if (!e.who.gk) { k.kick(1, .2); k.kickT = .1; } } if (w > 1) sfx.kick(w - 1); else sfx.pass(w); if (w > 1) shake = .03 + (w - 1) * .15; puff(n0.set(p.x, .08, p.z), w > 1 ? 18 : 6, 2 + w, 'grass', e.v); }
+      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(0, w, e.art ?? 'schuss', 0, m.mode === 'pen' ? 0 : drall(e.who));
+      else if (e.t === 'pass') { if (w > 1) sfx.kick(w - 1); else sfx.pass(w); if (w > 1) shake = .03 + (w - 1) * .15; puff(n0.set(p.x, .08, p.z), w > 1 ? 18 : 6, 2 + w, 'grass', e.v); }
       else if (e.t === 'step') { if (near) sfx.touch(); if (w > .4) puff(n0.set(p.x, .06, p.z), 3, 1.4, 'grass'); }
       else if (e.t === 'touch') sfx.touch(); else if (e.t === 'bounce') { sfx.bounce(w); if (w > 4) puff(n0.set(p.x, .05, p.z), 5, 1.6, 'grass'); }
       else if (e.t === 'splash') { if (near) sfx.splash(w); rain.ripple(p.x, p.z); puff(n0.set(p.x, .06, p.z), Math.min(14, 3 + w), 1.4 + w * .22, 'water', e.v); }
@@ -447,10 +448,16 @@ function start() {
       const k = kids[i], own = m.owner === p, won = party && (m.pen ? m.mode === 'pen' ? m.pen.ok ? m.pen.team : 1 - m.pen.team : +(m.final[0] < m.final[1]) : m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la));
       k.cheer = lerp(k.cheer, won ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, party && !won && i % 4 !== 1 ? 1 : 0, 1 - Math.exp(-dt * 5)); if (won && m.mode !== 'pen') { let d = -p.head; d = Math.atan2(Math.sin(d), Math.cos(d)); p.head += d * Math.min(1, dt * 6); }
       k.slide = p.slide >= 0 ? 1 : 0; k.fall = p.fall > .15 ? 1 : 0; k.hold = own && p.gk ? 1 : 0; { const S = m.still, w = S?.who === p && S.k === 'einwurf'; k.griff = w ? 1 : 0; if (w) { k.griffY = ball.p.y; k.griffZ = (ball.p.x - p.p.x) * fx + (ball.p.z - p.p.z) * fz; k.griffW = .15; } } k.dive = p.diveT >= 0 && p.diveT < .8 ? -p.dive * (Math.sin(p.head) < 0 ? -1 : 1) : 0; k.diveY = p.diveT >= 0 ? Math.max(0, Math.sin(clamp(p.diveT / .55, 0, 1) * Math.PI)) * p.diveY * .8 : 0;
-      const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .13 && !A.done) { k.kick(1, .8); k.kickT = .13 - (A.dur - A.t); } }
+      const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .15 && !A.done) { k.kick(1, .8, 'schuss', .15 - (A.dur - A.t)); } }
       { const T = p.trick, st = T?.k === 'step'; k.trick = st ? 1 : 0; if (st) { k.trickT = T!.t / .46; k.trickSide = -T!.side; } k.fooled = p.fooled > .12 && !k.slide ? 1 : 0; }
-      if (p.poke > 0 && k.kickT < 0) { k.kick(1, .15); k.kickT = .06; }
-      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : fwd < -.5 ? -fwd * .7 : p.speed, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1));
+      if (p.poke > 0 && k.kickT < 0) k.kick(0, .15, 'spitz', p.poke);
+      let lxx = 0; { // was der Ball gerade macht: Dribbeltakt, Annahme, Blick
+        const bx = ib.x - ip.x, bz = ib.z - ip.z, d = Math.hypot(bx, bz), S = m.still, ecke = S?.k === 'ecke' && S.who === p, spiel = m.mode === 'play' && !S, lx = p.v.x * fz - p.v.z * fx; k.ball.set(bx * fz - bz * fx, ib.y, bx * fx + bz * fz);
+        k.touch = own && !p.gk && !S && !p.kick && p.had && !p.trick ? 1 : -1; k.touchT = lerp(.36, .5, clamp((p.speed - 5) / 3, 0, 1)); if (k.touch > 0) k.touch = (p.touch - .05 / k.touchT + 1) % 1; /* der Ball folgt dem Takt mit kleiner Verzögerung */ if (p.kick) k.kickA = lerp(k.kickA, drall(p), .5);
+        const nah = -((ball.v.x - p.v.x) * bx + (ball.v.z - p.v.z) * bz) / (d || 1), kommt = spiel && !m.owner && m.target === p && !p.air && k.ball.z > -.15 && nah > .5 && d - .5 < nah * .16; k.fang = !p.kick && (kommt && ib.y < .6 || own && !p.gk && !S && p.ownT < .16 && ib.y < .6) ? 1 : 0; k.brust = kommt && ib.y >= .6 && ib.y < 1.35 ? 1 : 0;
+        k.bereit = spiel && !own && (p.gk ? d < 14 : d < 6 && m.owner?.team !== p.team) && p.speed < 4.5 ? 1 : 0; k.nick = own && !p.gk ? .12 + .22 * (Math.sin(clock * .0021 + i * 2) > -.2 ? 1 : 0) * (p.speed > 6.5 ? .6 : 1) : d < 3 ? clamp(.35 - ib.y * .3, -.3, .3) : -.02;
+        if (ecke && S!.act >= .24 - Kid.trefft(S!.b === 'pass' ? 'pass' : 'chip') && k.kickT < 0) k.kick(0, .5, S!.b === 'pass' ? 'pass' : 'chip'); lxx = lx; }
+      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : p.speed, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1), lxx, fwd);
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
     for (const f of world.fans) f.root.position.y = (f.root.userData.y ?? 0) + (party ? Math.abs(Math.sin(now * .012 + f.root.position.x)) * .22 : 0);
