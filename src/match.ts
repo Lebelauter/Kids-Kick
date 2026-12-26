@@ -170,7 +170,7 @@ export class Match {
     for (let i = 0; i < 3; i++) {
       const lead = kind === 'pass' ? t * .85 : t * .5; at.set(m.p.x + m.v.x * lead, 0, m.p.z + m.v.z * lead);
       if (kind === 'thru') { const room = Math.max(0, PITCH.x - 2.8 - at.x * s); at.x += s * Math.min(room, 4.6); at.z *= .88; }
-      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + (rutscht() ? 3.5 : 5) * d + this.soak(b.p, at) * 7), rutscht() ? 6.8 : 7.5, 17); t = d / (v0 * .82); }
+      at.x = clamp(at.x, .7 - PITCH.x, PITCH.x - .7); at.z = clamp(at.z, .5 - PITCH.z, PITCH.z - .5); const d = Math.max(.5, d2(at, b.p)); if (kind === 'chip') t = .88 + d * .046; else { v0 = clamp(Math.sqrt((kind === 'thru' ? 16 : 40) + (rutscht() ? 3.5 : 5) * d + this.soak(b.p, at) * 7), rutscht() ? 6.8 : 7.5, 17) * (kind === 'thru' ? 1.15 : 1.25); t = d / (v0 * .85); }
     }
     const err = (rand() - .5) * (this.human(p) ? .03 : this.lv(p.team).aim * .7), a = Math.atan2(at.z - b.p.z, at.x - b.p.x) + err, d = d2(at, b.p);
     this.headBall = rand() < .45; if (kind === 'chip') { v0 = d / t * 1.04; b.v.set(Math.cos(a) * v0, G * t / 2 - b.p.y / t, Math.sin(a) * v0); } else b.v.set(Math.cos(a) * v0, .4, Math.sin(a) * v0);
