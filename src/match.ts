@@ -28,7 +28,7 @@ const AFTER = { head: .34, volley: .3, bike: .72 };
 /** Ausholen, Treffen, Durchschwingen: Schuss oder Pass; dir = Richtung des Balls */
 export interface Tritt { t: number; pow: number; tz: number | null; done: boolean; dir: number | null; pass: { m: Player; k: 'pass' | 'thru' | 'chip' } | null }
 /** So lange dauert es vom Ausholen, bis der Fuß den Ball trifft */
-export const TREFF = { schuss: .15, pass: .1 };
+export const TREFF = { schuss: .15, pass: .05 };
 export class Player {
   p = new V3(); prev = new V3(); v = new V3(); head = 0; dash = 0; dashCd = 0; stam = 1; free = 0; stun = 0; fall = 0;
   slide = -1; poke = -1; pokeCd = 0; dive = 0; diveT = -1; diveV = 0; diveY = 0; react = 0; slip = 1; hold = 0; hit = false;

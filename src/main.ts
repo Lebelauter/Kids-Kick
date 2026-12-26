@@ -7,7 +7,7 @@ import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechse
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, marke, naechster, padName, reihe, wort, type Taste } from './pad';
-import { Match, Player, Btn, Ev, LEVELS, DURATION, BALL_R } from './match';
+import { Match, Player, Btn, Ev, LEVELS, DURATION, BALL_R, TREFF } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
@@ -193,7 +193,7 @@ function start() {
       else if (e.t === 'aus') { if (!menu) { sfx.whistle(1); toast(e.still === 'ecke' ? 'Ecke!' : e.still === 'abstoss' ? 'Abstoß' : 'Einwurf', e.pow ? 'o' : ''); if (e.still === 'ecke') sfx.klatschen(3, 1.5, .24); } }
       else if (e.t === 'ruhe') { rep.clear(); fokus(); }
       else if (e.t === 'wurf') sfx.pass(.35);
-      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(0, w, e.art ?? 'schuss', 0, m.mode === 'pen' ? 0 : drall(e.who));
+      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(0, w, e.art ?? 'schuss', e.art === 'pass' || e.art === 'chip' ? Kid.trefft(e.art) - TREFF.pass : 0, m.mode === 'pen' ? 0 : drall(e.who));
       else if (e.t === 'pass') { if (w > 1) sfx.kick(w - 1); else sfx.pass(w); if (w > 1) shake = .03 + (w - 1) * .15; puff(n0.set(p.x, .08, p.z), w > 1 ? 18 : 6, 2 + w, 'grass', e.v); }
       else if (e.t === 'step') { if (near) sfx.touch(); if (w > .4) puff(n0.set(p.x, .06, p.z), 3, 1.4, 'grass'); }
       else if (e.t === 'touch') sfx.touch(); else if (e.t === 'bounce') { sfx.bounce(w); if (w > 4) puff(n0.set(p.x, .05, p.z), 5, 1.6, 'grass'); }
