@@ -35,6 +35,8 @@ export class Kid {
   /** Ball in Körperkoordinaten; touch = Dribbeltakt 0..1 (bei 1 trifft der Fuß), -1 = kein Ball am Fuß */
   ball = V(); touch = -1; touchT = .4; fang = 0; brust = 0; bereit = 0; nick = 0; art: TrittArt = 'schuss'; kickA = 0; private Fa = 0; private faS = 1; private Br = 0; private Be = 0; private Ni = 0; private dx = 0; private dz = 1; private ruht = 0; private Ru = 0; private Bt = 0; private duty = .5; private um = false;
   /** Beide Hände greifen etwas: Mitte bei Höhe griffY und griffZ vor dem Körper (Modellkoordinaten), halbe Breite griffW */
+  /** Körpergröße, 1 = normal; ball, griff und airY sind Modellmaße */
+  mass = 1; setMass(v: number) { this.mass = v; this.root.scale.setScalar(v); }
   griff = 0; griffY = 1; griffZ = .3; griffW = .15; private Gr = 0;
   lean = V(); footDown = false; private run = 0;
   private restLocal: THREE.Vector3[] = [];

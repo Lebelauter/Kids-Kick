@@ -1,6 +1,7 @@
 // Eigenes Team: Namen, Aussehen und Trikots. Rechnet und speichert nur, zeichnet nichts.
 import { BUNT, type Look } from './figur';
 import type { Team } from './cup';
+import { STARK, gueltig } from './koennen';
 
 type Pair = readonly [string, string];
 export const FARBEN: readonly Pair[] = [['Türkis', '#1f9c93'], ['Blau', '#2f6fd0'], ['Hellblau', '#6cb8ea'], ['Grün', '#4f9e3a'], ['Gelb', '#e9b93c'], ['Orange', '#f07a2c'], ['Rot', '#d9382f'], ['Weinrot', '#8c2f45'], ['Pink', '#e8558f'], ['Lila', '#8455cc'], ['Creme', '#f6efd8'], ['Nachtblau', '#25364b']];
@@ -12,25 +13,27 @@ export const EXTRA = ['Nichts', 'Brille', 'Stirnband', 'Sprossen'], MUSTER = ['E
 
 /** Die zehn Kinder: Gesicht (typ = Platz in der Liste) und wie sie von sich aus aussehen */
 export const KINDER = ([['Brauner Strubbelkopf', 2, 2, 0, 0], ['Hoher Zopf', 2, 1, 1, 8], ['Blonde Locken', 1, 11, 8, 0], ['Schulterlange braune Haare', 2, 2, 5, 1], ['Zwei schwarze Zöpfe', 2, 0, 6, 0], ['Hellbrauner Strubbelkopf', 2, 9, 0, 8], ['Dunkle Wellen', 3, 1, 9, 0], ['Blonder Bob', 1, 4, 3, 7], ['Kurze schwarze Haare', 3, 0, 4, 0], ['Rote Haare und Sprossen', 1, 10, 10, 1]] as const).map(([text, haut, haar, frisur, schuhe]) => ({ text, haut, haar, frisur, schuhe }));
+/** Was die zehn Kinder können: Tempo, Schuss, Pass, Dribbling, Kopfball, Abwehr und die besondere Stärke */
+export const KANN: readonly (readonly [readonly number[], number])[] = [[[3, 4, 3, 4, 2, 2], 3], [[5, 3, 3, 3, 2, 2], 0], [[4, 5, 2, 3, 2, 2], 1], [[2, 2, 5, 3, 2, 4], 2], [[3, 2, 3, 2, 3, 5], 5], [[2, 3, 2, 2, 5, 4], 4], [[3, 3, 3, 5, 2, 2], 3], [[4, 2, 4, 3, 1, 4], 2], [[2, 3, 2, 2, 4, 5], 5], [[5, 2, 2, 4, 2, 3], 0]];
 export const EIGEN = ['haut', 'haar', 'frisur', 'schuhe'] as const;
 /** Kind austauschen: Name und Nummer bleiben, das Aussehen kommt vom neuen Kind */
-export function wechseln(k: Kind, typ: number) { k.typ = typ; for (const f of EIGEN) k[f] = KINDER[typ][f]; k.extra = 0; }
+export function wechseln(k: Kind, typ: number) { k.typ = typ; for (const f of EIGEN) k[f] = KINDER[typ][f]; k.extra = 0; k.werte = [...KANN[typ][0]]; k.stark = KANN[typ][1]; }
 const aussehen = (typ: number) => { const k = KINDER[typ]; return { typ, skin: HAUT[k.haut][1], hair: HAAR[k.haar][1], style: FRISUR[k.frisur][1], shoes: SCHUHE[k.schuhe][1] }; };
 
-export interface Kind { typ: number; name: string; nr: number; haut: number; haar: number; frisur: number; schuhe: number; extra: number }
+export interface Kind { typ: number; name: string; nr: number; haut: number; haar: number; frisur: number; schuhe: number; extra: number; werte: number[]; stark: number }
 export interface Mein { name: string; trikot: number; zweit: number; hose: number; tor: number; muster: number; kinder: Kind[] }
 const kind = (name: string, nr: number, typ: number): Kind => { const k = { name, nr, extra: 0 } as Kind; wechseln(k, typ); return k; };
 export const standard = (): Mein => ({ name: 'Türkis', trikot: 0, zweit: 10, hose: 11, tor: 4, muster: 0, kinder: [kind('Kim', 1, 8), kind('Toni', 8, 4), kind('Robin', 10, 0), kind('Luca', 7, 2)] });
 
 /** Zahl der Möglichkeiten je Feld */
-export const MAX: Record<string, number> = { typ: KINDER.length, trikot: FARBEN.length, zweit: FARBEN.length, hose: FARBEN.length, tor: FARBEN.length, muster: MUSTER.length, haut: HAUT.length, haar: HAAR.length, frisur: FRISUR.length, schuhe: SCHUHE.length, extra: EXTRA.length };
+export const MAX: Record<string, number> = { typ: KINDER.length, trikot: FARBEN.length, zweit: FARBEN.length, hose: FARBEN.length, tor: FARBEN.length, muster: MUSTER.length, haut: HAUT.length, haar: HAAR.length, frisur: FRISUR.length, schuhe: SCHUHE.length, extra: EXTRA.length, stark: STARK.length };
 export const sauber = (s: unknown, d: string) => typeof s === 'string' ? Array.from(s.replace(/[\p{C}\s]+/gu, ' ').trim()).slice(0, 12).join('').trim() || d : d;
 /** Gespeichertes prüfen: Unbrauchbares wird einzeln durch den Standard ersetzt */
 export function lesen(text: string | null): Mein {
   const d = standard(); let s: any; try { s = JSON.parse(text ?? 'null'); } catch {} if (!s || typeof s !== 'object') return d;
   const zahl = (o: any, q: any) => { for (const k in o) if (k in MAX && Number.isInteger(q[k]) && q[k] >= 0 && q[k] < MAX[k]) o[k] = q[k]; };
   d.name = sauber(s.name, d.name); zahl(d, s);
-  if (Array.isArray(s.kinder)) d.kinder.forEach((k, i) => { const q = s.kinder[i]; if (!q || typeof q !== 'object') return; k.name = sauber(q.name, k.name); if (Number.isInteger(q.nr) && q.nr >= 1 && q.nr <= 99) k.nr = q.nr; if (Number.isInteger(q.typ) && q.typ >= 0 && q.typ < MAX.typ) zahl(k, q); }); /* ohne typ: gespeichert vor den neuen Kindern, dann gelten nur Name und Nummer */ return d;
+  if (Array.isArray(s.kinder)) d.kinder.forEach((k, i) => { const q = s.kinder[i]; if (!q || typeof q !== 'object') return; k.name = sauber(q.name, k.name); if (Number.isInteger(q.nr) && q.nr >= 1 && q.nr <= 99) k.nr = q.nr; if (Number.isInteger(q.typ) && q.typ >= 0 && q.typ < MAX.typ) { zahl(k, q); k.werte = gueltig(q.werte) ? [...q.werte] : [...KANN[k.typ][0]]; if (!(Number.isInteger(q.stark) && q.stark >= 0 && q.stark < STARK.length)) k.stark = KANN[k.typ][1]; } }); /* ohne typ: gespeichert vor den neuen Kindern, dann gelten nur Name und Nummer */ return d;
 }
 
 // ---------- Farben vergleichen (OKLab), damit sich Teams und Torwarte immer unterscheiden

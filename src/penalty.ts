@@ -1,4 +1,5 @@
 // Elfmeterschießen: alle Schüsse aufs rechte Tor. Mensch (Team 0) zielt selbst und steht bei gegnerischen Schüssen im Tor.
+import * as KO from './koennen';
 import { MathUtils } from 'three';
 import { BALL_R, TREFF, G, rand, type Match, type Player, type Seat } from './match';
 import { PITCH } from './paint';
@@ -16,7 +17,7 @@ export class Shootout {
   get goals() { return this.res.map(r => r.reduce((a, b) => a + b, 0)); }
   get spot() { return PITCH.x - SPOT; }
   /** Streuung des Schusses in Metern, wächst mit der Kraft */
-  spread(pow: number) { return .05 + pow * pow * .3 + Math.max(0, pow - .82) * 2.2; }
+  spread(pow: number) { return (.05 + pow * pow * .3 + Math.max(0, pow - .82) * 2.2) * (1 - this.shooter.k[KO.S] * .12); }
   /** nächster Schütze; die Feldspieler zuerst, dann der Torwart */
   private next(wait: number) {
     const m = this.m, b = m.ball, i = this.res[this.team].length, wer = (t: number) => { const c = m.crew(t); return c[i % (c.length || 1)] as Seat | undefined; }; this.sa = wer(this.team); this.sk = wer(1 - this.team); this.phase = 'los'; this.t = 0; this.wait = wait; this.saved = this.ok = this.hit = false; this.dv.t = -1; this.plan.at = 9; this.aim = { z: 0, y: .9 }; this.cut++; this.ecke = { x: 0, z: 0, t: 9 };
@@ -61,12 +62,12 @@ export class Shootout {
   private strike() {
     const b = this.m.ball, v = lerp(12.5, 22, this.pow), dx = PITCH.x - b.p.x, T = dx / v, q = 1.027; b.v.set(v * q, (this.target.y - b.p.y) / T + G / 2 * T, this.target.z / T * q); this.phase = 'flug'; this.t = 0; this.m.stats.shot[this.team]++; this.m.emit('pass', b.p, { pow: 1 + this.pow, v: b.v.clone() });
     if (this.sk) return; const L = this.m.lv(this.keeper.team), side = Math.sign(this.target.z), mid = Math.abs(this.target.z) < .6; // KI-Torwart: rät, liest langsame Schüsse und merkt sich die Lieblingsecke
-    const right = rand() < L.save * .62 + (side === this.last && !mid ? .14 : 0) + smoothstep(T, .44, .56) * .5, e = () => (rand() - .5) * .95; this.last = mid ? 0 : side; this.plan.at = .02 + rand() * .07;
+    const right = rand() < L.save * .62 + this.keeper.k[KO.A] * .025 + (side === this.last && !mid ? .14 : 0) + smoothstep(T, .44, .56) * .5, e = () => (rand() - .5) * .95; this.last = mid ? 0 : side; this.plan.at = .02 + rand() * .07;
     if (right) { this.plan.z = clamp(this.target.z + e(), -1.5, 1.5); this.plan.y = clamp(this.target.y + e(), .15, 1.3); } else { this.plan.z = (mid ? (rand() < .5 ? -1 : 1) : -side) * (1.1 + rand() * .5); this.plan.y = .3 + rand() * .9; }
   }
   /** berührt der Ball Körper oder Hände? */
   private touches() {
-    const b = this.m.ball.p, K = this.keeper, d = this.dv, r = this.duell ? .33 : this.sk ? clamp(.44 - (this.m.level.save - .5) * .45, .33, .44) : .36 - this.pow * .06; if (d.t < 0 || Math.abs(d.z) <= .6) return Math.abs(b.z - K.p.z) < r + .06 && b.y < 1.75;
+    const b = this.m.ball.p, K = this.keeper, d = this.dv; let r = this.duell ? .33 : this.sk ? clamp(.44 - (this.m.level.save - .5) * .45, .33, .44) : .36 - this.pow * .06; r += K.k[KO.A] * .008 + (K.stark === KO.A ? .015 : 0); if (d.t < 0 || Math.abs(d.z) <= .6) return Math.abs(b.z - K.p.z) < r + .06 && b.y < 1.75;
     const f = clamp(smoothstep(d.t / DIVE, -.25, 1), 0, 1), s = Math.sign(d.z), hz = K.p.z + s * lerp(.3, 1.02, f), hy = lerp(.9, d.y, f), sy = lerp(.8, Math.max(.3, d.y * .8), f), u = clamp(((b.z - K.p.z) * (hz - K.p.z) + (b.y - sy) * (hy - sy)) / Math.max(.01, (hz - K.p.z) ** 2 + (hy - sy) ** 2), 0, 1);
     return Math.hypot(b.z - lerp(K.p.z, hz, u), b.y - lerp(sy, hy, u)) < r;
   }
