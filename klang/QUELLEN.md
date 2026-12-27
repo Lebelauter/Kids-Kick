@@ -9,10 +9,13 @@ Die Dateien sind zugeschnitten, gefiltert und zum Teil übereinandergelegt. `nam
 | `rempler`, `graetsche`, `sprint`, `wusch`, `wiese`, `pflaster`, `sand`, `schnee`, `hund` | Meta Open Sound (Oculus Audio Pack) |
 | `netz` | Meta Open Sound; „Sound Effects Pack“ (OwlishMedia, OpenGameArt) |
 | `alu` | Meta Open Sound; „Metal Impact Sounds“ (BMacZero) und „Thwack Sounds“ (AntumDeluge), OpenGameArt |
-| `kinder`, `ruf` | „Children Voices“ (Yaroslav_Novikov, OpenGameArt) |
+| `tor` | freesound.org 529694 (johntrap), 627218 (golovlev.sound), 484513 (neilraouf) |
+| `beifall` | freesound.org 858309 (miuziqa), 483545 (guyburns), 462362 (Breviceps) |
+| `applaus` | freesound.org 417554 (Wakerone), 752709 (Nox_Sound), 529694 (johntrap) |
+| `schade` | freesound.org 675107 (craigsmith), 627218 (golovlev.sound) |
+| `menge` | freesound.org 852097 (ElevatorFan2020), 500977 (nervousneal) |
+| `ruf` | „Children Voices“ (Yaroslav_Novikov, OpenGameArt) |
 | `lachen` | „Group Giggling“ (Nocturnal_Vanguard, OpenGameArt) |
-| `beifall` | freesound.org 221567 und 221568 (AlaskaRobotics), 138114 (snakebarney) |
-| `hand` | freesound.org 76408 (therabidfrog); „Sound Effects Pack“ (OwlishMedia); „58 Random Sound Effects“ (TokyoGeisha, OpenGameArt) |
 | `pfiff`, `fingerpfiff` | „Sound Effects Pack“ (OwlishMedia, OpenGameArt) |
 | `vogel` | „Bird Chirping Sounds“ (syncopika, OpenGameArt); freesound.org 181132 (keweldog) |
 | `katze` | „Baby Animals Sounds Pack“ (Technopeasant, OpenGameArt) |
@@ -25,3 +28,4 @@ Bezogen über:
 - OpenGameArt, CC0-Spiegel: https://github.com/zuujis-cc0
 - Meta Open Sound: https://github.com/facebookincubator/Meta-open-sound
 - Freesound-Aufnahmen aus ESC-50: https://github.com/karolpiczak/ESC-50 (nur Einzelaufnahmen, die dort als CC0 ausgewiesen sind)
+- Neuere Freesound-Aufnahmen direkt: https://freesound.org (jede dort als „Creative Commons 0“ ausgewiesen)

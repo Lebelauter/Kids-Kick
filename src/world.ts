@@ -102,9 +102,10 @@ export function buildWorld(root: THREE.Scene) {
   // ---- Zuschauer
   const fans: Kid[] = [], looks: Look[] = [
     { typ: 6, skin: '#d9976b', hair: '#2f2024', style: 'wellen', shirt: '#1f9c93', trim: '#fff2cc', shorts: '#3f6583', socks: '#ffffff', shoes: '#d9553c' },
-    { typ: 1, skin: '#8d5638', hair: '#231a1c', style: 'afro', shirt: '#e8684a', trim: '#ffe8c0', shorts: '#4c4a63', socks: '#ffffff', shoes: '#fff4dc' },
-    { typ: 7, skin: '#f0c19a', hair: '#c9893f', style: 'bob', shirt: '#e2412f', trim: '#ffffff', shorts: '#8b5a48', socks: '#ffffff', shoes: '#33535f' }];
-  [[-19.4, 0], [-18.5, 1], [-9.6, 2], [3.2, 0], [4.1, 2], [12.4, 1]].forEach(([x, k]) => { const f = new Kid(looks[k]); f.root.position.set(x, 0, -14.3); f.sit(); scene.add(f.root); fans.push(f); });
+    { typ: 1, skin: '#8d5638', hair: '#231a1c', style: 'afro', shirt: '#ffcf4a', trim: '#1f9c93', shorts: '#4c4a63', socks: '#ffffff', shoes: '#fff4dc' },
+    { typ: 7, skin: '#f0c19a', hair: '#c9893f', style: 'bob', shirt: '#fff2cc', trim: '#1f9c93', shorts: '#1f7f7a', socks: '#ffffff', shoes: '#33535f' },
+    { typ: 4, skin: '#e8b48c', hair: '#a8492a', style: 'wild', shirt: '#e9512f', trim: '#fff0d6', shorts: '#33435a', socks: '#ffffff', shoes: '#ffc931' }];
+  [[-19.4, 0], [-18.5, 1], [-9.6, 2], [3.2, 3], [4.1, 2], [12.4, 1]].forEach(([x, k]) => { const f = new Kid(looks[k], true); f.root.position.set(x, 0, -14.3); f.sit(); scene.add(f.root); fans.push(f); });
   // Orte: alles außer dem Park entsteht erst, wenn es gebraucht wird
   type Ort = { group: THREE.Group; fans: Kid[]; life: Life; mask: THREE.Texture };
   const orte: (Ort | undefined)[] = [{ group: scene, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) as Life, mask: U.mask.value }];

@@ -8,8 +8,8 @@ import { tools, grasMat, type Life } from './teile';
 type G = THREE.BufferGeometry; type Haus = { map: THREE.Texture; glow: THREE.Texture };
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), WARM = [[1, .82, .45], [1, .55, .4], [.55, .95, .8], [1, .92, .7]];
 const LOOKS: Look[] = [
-  { typ: 0, skin: '#e8b48c', hair: '#6b4028', style: 'wild', shirt: '#f3c24b', trim: '#ffffff', shorts: '#2f6f9f', socks: '#ffffff', shoes: '#d9553c' }, { typ: 4, skin: '#e8b48c', hair: '#221a1e', style: 'zoepfe', shirt: '#ef6f8e', trim: '#fff2cc', shorts: '#4a5f8a', socks: '#ffffff', shoes: '#ffc931' },
-  { typ: 8, skin: '#8a5436', hair: '#221a1e', style: 'kurz', shirt: '#57b26a', trim: '#fff2cc', shorts: '#33435a', socks: '#ffffff', shoes: '#f6efd8' }, { typ: 9, skin: '#f0c19a', hair: '#9c431f', style: 'locken', shirt: '#5a8fe0', trim: '#ffffff', shorts: '#8b5a48', socks: '#ffffff', shoes: '#7cc243' }];
+  { typ: 0, skin: '#e8b48c', hair: '#6b4028', style: 'wild', shirt: '#1f9c93', trim: '#fff2cc', shorts: '#2f6f9f', socks: '#ffffff', shoes: '#d9553c' }, { typ: 4, skin: '#e8b48c', hair: '#221a1e', style: 'zoepfe', shirt: '#fff2cc', trim: '#1f9c93', shorts: '#4a5f8a', socks: '#ffffff', shoes: '#ffc931' },
+  { typ: 8, skin: '#8a5436', hair: '#221a1e', style: 'kurz', shirt: '#ffcf4a', trim: '#1f9c93', shorts: '#33435a', socks: '#ffffff', shoes: '#f6efd8' }, { typ: 9, skin: '#f0c19a', hair: '#9c431f', style: 'locken', shirt: '#e9512f', trim: '#fff0d6', shorts: '#8b5a48', socks: '#ffffff', shoes: '#7cc243' }];
 const { col, box, cyl, ball, norm, clusterInto, leafMesh, greens } = tools;
 
 /** Sammelt Teile eines Ortes und macht daraus wenige Meshes */
@@ -19,7 +19,7 @@ export class Bau {
   constructor(root: THREE.Object3D) { root.add(this.group); }
   /** mit Schatten */ add(...g: G[]) { this.solid.push(...g); this.cast.push(...g.map(q => q.clone())); }
   /** alles drehen und verschieben, dann hinzufügen */ setz(g: G[], x: number, y: number, z: number, ry = 0, s = 1) { this.add(...g.map(q => q.scale(s, s, s).rotateY(ry).translate(x, y, z))); }
-  fan(k: number, x: number, y: number, z: number) { const f = new Kid(LOOKS[k]); f.root.position.set(x, y, z); f.root.userData.y = y; f.sit(); this.group.add(f.root); this.fans.push(f); }
+  fan(k: number, x: number, y: number, z: number) { const f = new Kid(LOOKS[k], true); f.root.position.set(x, y, z); f.root.userData.y = y; f.sit(); this.group.add(f.root); this.fans.push(f); }
   /** Lichterkette zwischen Punkten */ kette(P: number[][], tief = .6, dicht = 1.6) { for (let i = 0; i < P.length - 1; i++) { const [a, b] = [P[i], P[i + 1]], n = Math.max(4, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) * dicht)); let o: number[] | null = null; for (let k = 0; k <= n; k++) { const t = k / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * tief, a[2] + (b[2] - a[2]) * t]; if (o) this.rope.push(...o, ...q); o = q; if (k && k < n) { this.bp.push(q[0], q[1] - .1, q[2]); this.bc.push(...WARM[(k + i) % 4]); this.bs.push(1); } } } }
   schein(x: number, y: number, z: number, c = [1, .8, .45]) { this.bp.push(x, y, z); this.bc.push(...c); this.bs.push(9); }
   boden(glsl: string, extra = {}) {
@@ -142,7 +142,7 @@ export function buildWinter(root: THREE.Object3D, fc: Haus) {
   // ---- Dorf: Häuser mit Schnee auf dem Dach
   const H: G[] = []; let hx = -31; for (let i = 0; i < 8; i++) { const w = rr(6.4, 8.2), h = rr(5.4, 7.2), z = -18.6 - (i % 3) * .7, k = (i * 3 + 2) % 4, g = new THREE.PlaneGeometry(w, h).translate(hx + w / 2, h / 2, z), uv = g.attributes.uv; for (let j = 0; j < 4; j++) uv.setXY(j, (k + .004 + uv.getX(j) * .992) / 4, uv.getY(j)); H.push(col(g, '#ffffff')); b.solid.push(box(.05, h, 5, hx, h / 2, z - 2.5, '#c79a72'), box(.05, h, 5, hx + w, h / 2, z - 2.5, '#c79a72'), col(new THREE.CylinderGeometry(3.3, 3.3, w + .6, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, .75, 1).translate(hx + w / 2, h + 1.2, z - 2.3), SCHNEE), box(w + .5, .24, .5, hx + w / 2, h, z + .15, SCHNEE), box(.6, 1.6, .6, hx + w * .7, h + 3, z - 2, '#a8553d'), box(.75, .16, .75, hx + w * .7, h + 3.85, z - 2, SCHNEE)); for (let q = 0; q < w - .5; q += .55) b.solid.push(col(new THREE.ConeGeometry(.05, rr(.2, .5), 5).rotateX(Math.PI).translate(hx + .3 + q, h - .25, z + .32), '#dcecf7')); hx += w + rr(.3, 1.4); }
   b.group.add(new THREE.Mesh(mergeGeometries(H)!, paint({ map: fc.map, glow: fc.glow, noShade: true, rough: .12 })));
-  for (const [k, x] of [[3, -11], [0, -10.1], [1, 7.4], [2, 10.8]]) b.fan(k, x, .95 - .36, -BZ - .16); b.fertig();
+  for (const [k, x] of [[0, -11], [1, -10.1], [2, 7.4], [3, 10.8]]) b.fan(k, x, .95 - .36, -BZ - .16); b.fertig();
   for (const f of b.fans) f.root.add(new THREE.Mesh(mergeGeometries([col(new THREE.TorusGeometry(.105, .05, 7, 14).rotateX(Math.PI / 2).translate(0, .93, .01), '#e2604a'), box(.075, .26, .05, .07, .8, .13, '#e2604a')].map(norm))!, MAT!));
   // ---- Leben: Fuchs, Flocken, Feuer
   const O2 = '#e07a35', fuchs = b.teil([egg(0, .3, 0, .11, .12, .27, O2), egg(0, .27, .12, .09, .09, .12, '#fbf3e6'), egg(0, .45, .29, .1, .09, .11, O2), egg(0, .42, .4, .045, .04, .09, '#fbf3e6'), egg(0, .43, .49, .02, .02, .02, '#26262e'), egg(-.045, .48, .37, .014, .018, .01, '#26262e'), egg(.045, .48, .37, .014, .018, .01, '#26262e'), tint(new THREE.ConeGeometry(.045, .13, 4).translate(-.06, .57, .27), O2), tint(new THREE.ConeGeometry(.045, .13, 4).translate(.06, .57, .27), O2)]), schweif = b.teil([egg(0, .02, -.17, .075, .08, .2, O2), egg(0, .03, -.36, .05, .055, .08, '#fbf3e6')]); schweif.position.set(0, .34, -.22); fuchs.add(schweif);

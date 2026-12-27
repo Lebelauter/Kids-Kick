@@ -198,7 +198,7 @@ export class Kid {
     for (const s of [-1, 1]) { b[s < 0 ? 5 : 7].rotation.set(-.55, 0, s * .12); b[s < 0 ? 6 : 8].rotation.set(-.7, 0, 0); this.leg(s, V().set(s * .1, .07, .36), 0); }
   }
   /** Arme so beugen, dass die Hände den Gegenstand seitlich fassen; über dem Kopf strecken sie sich ein wenig */
-  private greifen(w: number, ziel: (s: number) => THREE.Vector3, max: number) {
+  greifen(w: number, ziel: (s: number) => THREE.Vector3, max: number) {
     const b = this.bones, q = Q(), o = V(); for (const i of [0, 1, 2]) { o.add(b[i].position.clone().applyQuaternion(q)); q.multiply(b[i].quaternion); } const inv = q.clone().invert(), U0 = .185, L0 = .205;
     for (const s of [-1, 1]) {
       const A = b[s < 0 ? 5 : 7], F = b[s < 0 ? 6 : 8], S = A.position.clone().applyQuaternion(q).add(o), d = ziel(s).sub(S), D = d.length(), k = clamp(D / ((U0 + L0) * .985), 1, max), u = U0 * k, l = L0 * k, L = clamp(D, .08, u + l - .002); d.normalize();
@@ -218,7 +218,7 @@ export class Kid {
       if (!frei) return am.lerp(k === 'kurz' ? P(B.x, B.y + .02, B.z - .13) : P(B.x + .02, B.y - .05, B.z - .13), l);
       const u = ss(t, los, los + .2); return k === 'kurz' ? P(lerp(.17, .02, u), lerp(.24, 1.08, u), lerp(.36, .42, Math.sin(u * Math.PI)) * (1 - u * .1)) : P(lerp(.17, -.14, u), lerp(1.4, .62, u), lerp(.3, .26, u) + Math.sin(u * Math.PI) * .14); }, 1.25);
   }
-  private leg(s: number, tgt: THREE.Vector3, pitch: number, aus = 0) {
+  leg(s: number, tgt: THREE.Vector3, pitch: number, aus = 0) {
     const hip = this.bones[0], T = this.bones[s < 0 ? 9 : 12], S = this.bones[s < 0 ? 10 : 13], F = this.bones[s < 0 ? 11 : 14];
     const hq = Q().setFromEuler(hip.rotation), o = this.restLocal[s < 0 ? 9 : 12].clone().applyQuaternion(hq).add(hip.position);
     const aD = Math.abs(this.D), yaw = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), hip.rotation.y * .4 + s * aus * .45).slerp(hq, Math.max(aD, this.AB)), pole = V().set(s * .08, 0, 1).applyQuaternion(yaw);

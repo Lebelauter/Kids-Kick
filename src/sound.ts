@@ -32,11 +32,6 @@ class Mix {
   streu() { return this.seiten[Math.random() * 5 | 0]; }
   /** Aufnahme abspielen: Name, Lautstärke, Tempo/Höhe, Verzögerung, Richtung, feste Variante, Länge */
   auf(n: string, vol: number, rate = 1, ab = 0, to: AudioNode = this.ziel, nr = -1, len = 0) { return abspielen(this.ac, to, n, vol, rate, this.ac.currentTime + ab, nr, len); }
-  /** Einzelne Zuschauer klatschen: jeder mit eigenen Händen, eigenem Takt und Platz am Rand; hinten heraus langsamer und leiser */
-  klatschen(leute: number, dauer: number, laut: number, ab = 0) {
-    for (let i = 0; i < leute; i++) { const to = this.streu(), nr = Math.random() * 10 | 0, hoch = zuf(.1), takt = .2 + Math.random() * .09, ende = dauer * (.6 + Math.random() * .4), v = laut * (.45 + Math.random() * .55); let t = Math.random() * .35;
-      while (t < ende) { const u = t / ende; this.auf('hand', v * (1 - u * u * .7) * (.7 + Math.random() * .3), hoch * zuf(.03), ab + t, to, Math.random() < .75 ? nr : nr + 1); t += takt * (1 + u * .35) * zuf(.08); } }
-  }
 }
 /** Kulisse je Platz: Schleife, laut am Tag, laut in der Nacht, Hall */
 const KULISSE: [string, number, number, number][] = [['park', .34, 0, .1], ['hof', .3, .16, .42], ['meer', .34, .26, .08], ['winter', .3, .26, .16], ['stadion', .34, .34, .3]];
@@ -60,14 +55,15 @@ export const sfx = {
   kick: (p: number) => S(m => { m.auf('schuss', .72 + p * .28, zuf(.04) * (1.06 - p * .12)); if (p > .3) m.auf('wusch', .08 + p * .16, zuf(.08) * .8, .05); }),
   kopf: () => S(m => m.auf('prall', .6, zuf(.05) * 1.1)),
   schritt: (v: number, boden: string) => S(m => m.auf(boden, (boden === 'pflaster' ? .05 : boden === 'schnee' ? .06 : .045) + v * .07, zuf(.1))),
-  klatschen: (n: number, d: number, v = .3) => S(m => { const t = m.ac.currentTime; if (t < klatschBis) return; klatschBis = t + d * .6; m.klatschen(n, d, v, .25); }),
+  klatschen: (n: number, d: number, v = .3) => S(m => { const t = m.ac.currentTime; if (t < klatschBis) return; klatschBis = t + d * .6; if (n > 4) { m.auf('beifall', v * 1.7, zuf(.03), .3, m.seiten[2]); m.auf(ort === 4 ? 'menge' : 'tor', v * 1.5, zuf(.03), .1, m.seiten[2]); } else m.auf('applaus', v * 1.25, zuf(.04), .25, m.seiten[1 + (Math.random() * 3 | 0)], -1, d + 1.1); }),
   bounce: (v: number) => S(m => m.auf('prall', Math.min(.5, .05 + v * .055), zuf(.05))), wall: (v: number) => S(m => m.auf('mauer', Math.min(.7, .08 + v * .045), zuf(.06))),
   post: () => S(m => m.auf('alu', .75, zuf(.03))), net: () => S(m => { m.auf('netz', .5, zuf(.06)); m.auf('pass', .16, .8); }),
-  /** Tor: die Kinder schreien los, dann klatschen und jubeln die paar Leute am Rand */
-  goal: (mine: boolean) => S(m => { m.auf('kinder', mine ? .5 : .3, zuf(.04), .1, m.seiten[2], 0); if (mine) m.auf('kinder', .3, 1.07 * zuf(.03), .75, m.streu(), 1); m.auf('beifall', mine ? .34 : .2, zuf(.05), .4, m.seiten[2]); m.klatschen(mine ? 4 : 2, mine ? 3.6 : 2, .28, .5); klatschBis = m.ac.currentTime + 2.5; if (mine && Math.random() < .5) m.auf('fingerpfiff', .11, zuf(.06), 1.2, m.streu()); }),
-  ooh: () => S(m => { m.auf('ruf', .3, .92 * zuf(.05), .12, m.streu()); m.auf('ruf', .2, 1.05 * zuf(.05), .3, m.streu()); }),
+  /** Tor: Kinder jubeln los, die Leute am Rand klatschen und klingen von selbst aus. Gegentor: ein langes »Ohhh«, dazu etwas fairer Beifall. Im Stadion ist es eine ganze Menge. */
+  goal: (mine: boolean) => S(m => { const M = m.seiten[2], gr = ort === 4; if (mine) { m.auf('tor', gr ? .45 : .72, zuf(.025), .1, M); m.auf('beifall', .42, zuf(.03), .9, m.seiten[Math.random() < .5 ? 1 : 3]); if (gr) m.auf('menge', .7, zuf(.02), .05, M); if (Math.random() < .4) m.auf('fingerpfiff', .08, zuf(.06), 1.6, m.streu()); } else { m.auf('schade', .75, zuf(.03), .15, M); m.auf('applaus', .22, zuf(.03), 1.3, m.streu()); if (gr) m.auf('menge', .25, zuf(.02), .3, M, 1); } klatschBis = m.ac.currentTime + 4; }),
+  /** knapp vorbei, Pfosten: alle zusammen »Ohhh« */
+  ooh: () => S(m => m.auf('schade', .8, zuf(.03), .12, m.seiten[2], -1, 2.2)),
   tackle: () => S(m => m.auf('rempler', .5, zuf(.08))), slide: () => S(m => m.auf('graetsche', .42, zuf(.08))),
-  save: () => S(m => { m.auf('fangen', .8, zuf(.05)); m.auf('ruf', .24, zuf(.06), .2, m.streu()); }),
+  save: () => S(m => { m.auf('fangen', .8, zuf(.05)); }),
   /** auf den Fingern gepfiffen: n Pfiffe, der letzte lang */
   whistle: (n = 1) => S(m => { for (let i = 0; i < n; i++) m.auf('pfiff', .3, 1.12, i * .3, m.seiten[2], i === n - 1 ? 0 : 1); }),
   trick: () => S(m => { m.auf('ballan', .45, zuf(.08)); m.auf('wusch', .2, 1.15 * zuf(.08), .03); }), fanfare: () => S(m => { const t = m.ac.currentTime; ([[67, 0, .16], [67, .18, .1], [67, .3, .1], [72, .42, .42], [76, .86, .2], [72, 1.08, .2], [76, 1.3, .2], [79, 1.52, 1.1]] as const).forEach(([n, d, l]) => { for (const [k, v] of [[0, .09], [-5, .05], [-12, .06]]) { const f = 440 * 2 ** ((n + k - 69) / 12); m.tone(f, f, l + .12, v, 'sawtooth', d); m.tone(f * 1.004, f, l + .12, v * .7, 'triangle', d); } }); for (let i = 0; i < 3; i++) m.burst(180, .8, .3, .3, 'lowpass', .004, t + [.42, 1.52, 1.9][i]); }), click: () => S(m => { m.burst(2600, 2, .03, .3); m.tone(420, 300, .04, .1, 'square'); }), dash: () => S(m => m.auf('sprint', .22, zuf(.08))), wings: () => S(m => { for (let i = 0; i < 7; i++) m.burst(900 + i * 60, 1, .06, .1, 'bandpass', .01, m.ac.currentTime + i * .07); }),
@@ -78,7 +74,7 @@ export async function measure(sec = 20) {
   await bereit;
   const run = async (n: number, f: (m: Mix) => void) => { const c = new OfflineAudioContext(2, 44100 * n, 44100), m = new Mix(c); void c.suspend(.5).then(() => { f(m); void c.resume(); }); const b = await c.startRendering(), d = b.getChannelData(0).subarray(22050), e = b.getChannelData(1).subarray(22050); // Vorlauf, bis der Kompressor eingeschwungen ist
     let p = 0, s = 0, bad = 0, end = 0; d.forEach((v, i) => { const w = Math.max(Math.abs(v), Math.abs(e[i])); if (!Number.isFinite(w)) bad++; if (w > .004) end = i; p = Math.max(p, w); s += v * v; }); return { spitze: +p.toFixed(3), rms: +Math.sqrt(s / Math.max(1, end)).toFixed(3), dauer: +(end / 44100).toFixed(2), bad, daten: d }; };
-  const alt = [mix, live, tonAn] as const, F: Record<string, () => void> = { pass: () => sfx.pass(.6), schuss: () => sfx.kick(.9), kopf: sfx.kopf, beruehrung: sfx.touch, wiese: () => sfx.schritt(.8, 'wiese'), pflaster: () => sfx.schritt(.8, 'pflaster'), sand: () => sfx.schritt(.8, 'sand'), schnee: () => sfx.schritt(.8, 'schnee'), klatschen: () => sfx.klatschen(3, 2), tor: () => sfx.goal(true), ooh: sfx.ooh, parade: sfx.save, netz: sfx.net, alu: sfx.post, pfiff: () => sfx.whistle(3), graetsche: sfx.slide, zweikampf: sfx.tackle, sprint: sfx.dash, trick: sfx.trick, hund: sfx.bark, katze: sfx.meow, klingel: sfx.bell, mauer: () => sfx.wall(9), aufprall: () => sfx.bounce(6), platsch: () => sfx.splash(8) }, out: Record<string, any> = {};
+  const alt = [mix, live, tonAn] as const, F: Record<string, () => void> = { pass: () => sfx.pass(.6), schuss: () => sfx.kick(.9), kopf: sfx.kopf, beruehrung: sfx.touch, wiese: () => sfx.schritt(.8, 'wiese'), pflaster: () => sfx.schritt(.8, 'pflaster'), sand: () => sfx.schritt(.8, 'sand'), schnee: () => sfx.schritt(.8, 'schnee'), klatschen: () => sfx.klatschen(3, 2), tor: () => sfx.goal(true), gegentor: () => sfx.goal(false), abpfiff: () => sfx.klatschen(5, 4), ooh: sfx.ooh, parade: sfx.save, netz: sfx.net, alu: sfx.post, pfiff: () => sfx.whistle(3), graetsche: sfx.slide, zweikampf: sfx.tackle, sprint: sfx.dash, trick: sfx.trick, hund: sfx.bark, katze: sfx.meow, klingel: sfx.bell, mauer: () => sfx.wall(9), aufprall: () => sfx.bounce(6), platsch: () => sfx.splash(8) }, out: Record<string, any> = {};
   for (const [n, f] of Object.entries(F)) out[n] = await run(5, m => { mix = m; live = { state: 'running' } as any; tonAn = true; klatschBis = 0; try { f(); } finally { [mix, live, tonAn] = alt; klatschBis = 0; } });
   out.ruf = await run(2, m => m.auf('ruf', .15)); out.clips = anzahl(); out.musik = await run(sec, m => { m.music.gain.value = .85; for (let i = 0; i * BEAT * 4 < sec; i++) m.bar(i, .5 + i * BEAT * 4, BEAT); }); return out;
 }

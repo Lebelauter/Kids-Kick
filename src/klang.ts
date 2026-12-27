@@ -13,7 +13,7 @@ export const bereit = (async () => {
 export const hat = (n: string) => !!clips[n], anzahl = () => Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, v.length]));
 export function abspielen(ac: BaseAudioContext, to: AudioNode, n: string, vol: number, rate = 1, t = ac.currentTime, nr = -1, len = 0) {
   const C = clips[n]; if (!C) return false; let i = nr >= 0 ? nr % C.length : Math.random() * C.length | 0; if (nr < 0 && C.length > 1 && i === zuletzt[n]) i = (i + 1) % C.length; zuletzt[n] = i; // nie zweimal dieselbe hintereinander
-  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = C[i].b; s.playbackRate.value = rate; g.gain.value = vol; if (len) { g.gain.setValueAtTime(vol, t + len * .6); g.gain.linearRampToValueAtTime(0, t + len); s.stop(t + len + .02); } s.connect(g).connect(to); s.start(t, C[i].ab); return true;
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = C[i].b; s.playbackRate.value = rate; g.gain.value = vol; if (len) { g.gain.setValueAtTime(vol, t + len * .6); g.gain.linearRampToValueAtTime(0, t + len); } s.connect(g).connect(to); s.start(t, C[i].ab); if (len) s.stop(t + len + .02); return true;
 }
 /** Endlosschleife; die Datei ist periodisch geschnitten, mit 0,2 s Überhang vorn und hinten */
 export function schleife(ac: BaseAudioContext, to: AudioNode, n: string) {

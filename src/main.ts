@@ -4,7 +4,7 @@ import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Rain, umbrella } from './rain';
 import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, kleid, tragen, holen, ligaName, KADER, VEREIN, KANN, type Kind, type Mein, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
-import { Kid, Look } from './kid';
+import { Kid, Look } from './kid'; import { Publikum } from './fans';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { gemerkt, merke, type Spielstand } from './merken';
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, TOR, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
@@ -113,7 +113,7 @@ function start() {
     nass = v; world.life.flocken?.(!!v); if (PITCH.schnee) v = 0; // im Winterdorf schneit es statt zu regnen
     WET.on = !!v; rain.group.visible = !!v; setRain(!!v); applyMood(); if (v) rain.sort();
     const L = world.life; L.dry?.forEach(o => o.visible = !v); if (!v && !world.group.userData.shades) return;
-    const S: THREE.Object3D[] = world.group.userData.shades ??= [...world.fans.map((f, i) => { const u = umbrella(i); u.position.y -= .12; f.root.add(u); return u; }), ...(L.walkers ?? []).map((w, i) => { const u = umbrella(i + 1); u.position.y += .32; w.k.root.add(u); return u; })]; S.forEach(u => u.visible = !!v);
+    const S: THREE.Object3D[] = world.group.userData.shades ??= [...world.fans.map((f, i) => { const u = umbrella(i); u.position.y -= .12; f.root.add(u); f.root.userData.schirm = u; return u; }), ...(L.walkers ?? []).map((w, i) => { const u = umbrella(i + 1); u.position.y += .32; w.k.root.add(u); return u; })]; S.forEach(u => u.visible = !!v);
   }
   const optUi = () => { $('#ortb b').textContent = PLACES[load('platz', 0, PLACES.length - 1)].name; document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => { const o = OPT[e.dataset.o!]; e.querySelector('b')!.textContent = o[0][o[1]()]; }); }, tonUi = () => { $('#snd').classList.toggle('no', !tonAn); $('#mus').classList.toggle('no', !musicOn); $('#snd').setAttribute('aria-pressed', String(tonAn)); $('#mus').setAttribute('aria-pressed', String(musicOn)); };
   document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); tonUi(); sfx.click(); }); optUi(); tonUi();
@@ -267,13 +267,15 @@ function start() {
   const n0 = new V3(), up = new V3(0, 0, 0);
   const AIRT = { head: 'Kopfball!', volley: 'Volley!', bike: 'Fallrückzieher!' }; let bullet = 0;
   const drall = (p: Player) => p.kick && p.kick.dir !== null ? Math.atan2(Math.sin(p.kick.dir - p.head), Math.cos(p.kick.dir - p.head)) : 0; // Ballrichtung zum Körper
+  const volk = new Publikum();
   function events() {
     for (const e of m.ev.splice(0)) { if (!menu && m.mode !== 'banner') rep.event(m.clock, e); von(e.p ? (e.p.x - focus.x) / 12 : 0); effect(e); von(0); }
   }
   let knapp = -9; // Schuss knapp vorbei: ein Raunen am Rand, einmal je Schuss
-  function raunen() { const b = m.ball, d = m.clock - m.shotClock; if (menu || m.mode !== 'play' && m.mode !== 'aus' || knapp === m.shotClock || d < .1 || d > 1.8 || b.in || Math.abs(b.p.x) < PITCH.x || Math.abs(b.p.z) > PITCH.goalW + 2) return; knapp = m.shotClock; sfx.ooh(); if (Math.random() < .5) sfx.klatschen(2, 1.2, .22); }
+  function raunen() { const b = m.ball, d = m.clock - m.shotClock; if (menu || m.mode !== 'play' && m.mode !== 'aus' || knapp === m.shotClock || d < .1 || d > 1.8 || b.in || Math.abs(b.p.x) < PITCH.x || Math.abs(b.p.z) > PITCH.goalW + 2) return; knapp = m.shotClock; sfx.ooh(); volk.reagiere('knapp', m.shooter?.team ?? 0); if (Math.random() < .5) sfx.klatschen(2, 1.2, .22); }
   let schluss = 0, nachher: (() => void) | null = null; // kurz nach dem Abpfiff kommt die Karte
   function effect(e: Ev, again = false) {
+    { const t = e.who?.team ?? 0; if (e.t === 'goal' || again && e.t === 'net') volk.reagiere('tor', m.scorer); else if (!again) { if (e.t === 'save') volk.reagiere('parade', t); else if (e.t === 'post') volk.reagiere('knapp', m.shooter?.team ?? 0); else if (e.t === 'air' || e.t === 'trick' && e.ok) volk.reagiere('schoen'); else if (e.t === 'elfer' && e.who) volk.reagiere(e.ok ? 'tor' : 'knapp', t); else if (e.t === 'end') volk.reagiere('ende', m.final[0] >= m.final[1] ? 0 : 1); } }
     { const p = e.p ?? up, w = e.pow ?? 0, near = Math.abs(p.x - focus.x) < 14; if (again && ['goal', 'end', 'kick', 'aus', 'ruhe'].includes(e.t)) return;
       if (!again) { const t = e.t; if (t === 'kick') rumms(.35 + w * .4, .5, 130, e.mensch); else if (t === 'pass' && e.who) rumms(0, .3, 45, e.mensch); else if (t === 'tackle') rumms(.6, .4, 150); else if (t === 'save') rumms(.5, .5, 160); else if (t === 'post') rumms(.9, .6, 220); else if (t === 'goal') rumms(1, .8, 600); else if (t === 'elfer' && e.who) rumms(e.ok ? .9 : .3, .5, e.ok ? 400 : 180); }
       if (WET.on && ['slide', 'tackle', 'dash', 'trick'].includes(e.t) && puddle(p.x, p.z) > 0) { sfx.splash(8); rain.ripple(p.x, p.z); puff(n0.set(p.x, .06, p.z), 16, 3.2, 'water'); }
@@ -300,7 +302,7 @@ function start() {
   // ---------- Camcorder
   let inReplay = false, endT = -1;
   function startReplay() {
-    if (repMode === 2 || repMode === 1 && m.scorer === 1 && zwei !== 1 || !rep.start(m)) { rep.clear(); return m.resume(); } inReplay = true; endT = -1; $('#goal').className = '';
+    if (repMode === 2 || repMode === 1 && m.scorer === 1 && zwei !== 1 || !rep.start(m)) { rep.clear(); return m.resume(); } inReplay = true; volk.reagiere('ruhig'); endT = -1; $('#goal').className = '';
     const g = $('#bk') as HTMLCanvasElement; g.width = 160; g.height = Math.round(160 * innerHeight / innerWidth); cam.position.set(-7, 1.7, 3); cam.fov = 60; cam.lookAt(-7.5, .1, -3); cam.updateProjectionMatrix(); draw(); g.getContext('2d')!.drawImage(canvas, 0, 0, g.width, g.height); // unscharfer Park hinter der Kamera
     document.body.classList.add('rep'); $('#lcd').prepend(canvas); resize(); sfx.click();
   }
@@ -562,6 +564,7 @@ function start() {
     if (inReplay && !paused) replayTick(dt);
     const vis = m.mode === 'play' && !menu && !inReplay; soundMood(menu || paused || m.mode === 'end' || inReplay, mood === 3);
     world.life.update(paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt, ballMesh.position, m.pl, m.mode === 'banner' || cere >= 0, menu || inReplay);
+    if (ed === -2) { const x = Math.abs(ballMesh.position.x); volk.update(world.fans, paused || inReplay && rep.paused ? 0 : inReplay ? dt * Math.max(.45, rep.speed) : m.mode === 'net' ? dt * .6 : dt, ballMesh.position, cere >= 0 ? 0 : m.mode === 'pen' ? .8 : smoothstep(x, PITCH.x - 9, PITCH.x - 3), focus.x, q > 0); }
     if (!vis) ring2.visible = schild2[0].visible = schild2[1].visible = ring.visible = mk.visible = aimRing.visible = aimRing2.visible = false;
     // Figuren
     if (cere >= 0 && !menu) ceremonyTick(dt);
@@ -587,7 +590,6 @@ function start() {
       k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : p.speed / k.mass, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own && !p.gk ? .3 : 1), lxx, fwd);
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
-    for (const f of world.fans) f.root.position.y = (f.root.userData.y ?? 0) + (party ? Math.abs(Math.sin(now * .012 + f.root.position.x)) * .22 : 0);
     const c = kids[m.ctl.id].root.position; ring.visible = vis; mk.visible = vis && !zwei; ring.position.set(c.x, .045, c.z); mk.position.set(c.x, 1.96 + Math.sin(now * .006) * .04, c.z);
     ring.geometry.setDrawRange(0, zwei || input.mitPad ? Math.ceil(m.ctl.stam * 40) * 6 : Infinity); ring2.visible = vis && !!zwei; const elf = !!zwei && m.mode === 'pen' && !menu;
     schild2.forEach((q, i) => { const s = m.seats[i], P = m.pen, da = !!zwei && !!s && (vis || elf && (s === P!.sa || s === P!.sk)); q.visible = da; if (!da) return; const o = kids[s.ctl.id].root.position; q.position.set(o.x, (s.ctl.air ? 2.2 : 2) + Math.sin(now * .006 + i) * .03, o.z); q.quaternion.copy(cam.quaternion); q.scale.setScalar(elf && s === P!.sk && !P!.guard ? .75 : elf ? .5 : weite); if (i) { ring2.position.set(o.x, .045, o.z); ring2.geometry.setDrawRange(0, Math.ceil(s.ctl.stam * 40) * 6); } });
@@ -609,7 +611,7 @@ function start() {
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite();
-  (window as any).__g = { funk, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { funk, volk, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }
