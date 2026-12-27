@@ -8,7 +8,7 @@ for (const e of document.querySelectorAll<HTMLElement>('[data-b]')) { const b = 
 $('#zone').addEventListener('pointermove', () => pruef()); for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture']) $('#zone').addEventListener(t, () => pruef());
 const pruef = () => { if (st.x !== x || st.z !== z || st.weit !== weit) { x = st.x; z = st.z; weit = st.weit; $('#stick').classList.toggle('weit', weit && bild?.l === 'ball'); senden(); } };
 function malen(b: Bild) { // andere Lage: Wörter tauschen; ändert ein Knopf seine Taste, zählt der liegende Finger nicht weiter
-  const alt = bild; bild = b; if (b.l === 'ball' && alt?.l === 'abw') frisch = performance.now() + 250; document.body.dataset.l = b.l; $('#btn').dataset.lage = b.l; text('#wer', b.n); document.body.style.setProperty('--f', /^#[0-9a-f]{6}$/i.test(b.f) ? b.f : '#ffc931'); $('[data-b=trick]').classList.toggle('hot', !!b.hot);
+  const alt = bild; bild = b; if ((b.l === 'ball' || b.l === 'tor') && alt?.l === 'abw') frisch = performance.now() + 250; document.body.dataset.l = b.l; $('#btn').dataset.lage = b.l; text('#wer', b.n); document.body.style.setProperty('--f', /^#[0-9a-f]{6}$/i.test(b.f) ? b.f : '#ffc931'); $('[data-b=trick]').classList.toggle('hot', !!b.hot);
   for (const p of PLATZ) { const q = b.w[p], e = $(`[data-b=${p}]`); if (runter.has(p) && runter.get(p) !== q?.[2]) los(p); e.classList.toggle('aus', !q); if (!q) continue; const s = document.createElement('span'); s.textContent = q[0]; s.style.setProperty('--n', '' + q[0].length); const k = document.createElement('small'); k.textContent = q[1]; e.replaceChildren(s, ...(q[1] ? [k] : [])); }
 }
 const text = (s: string, t: string) => { const e = $(s); if (e.textContent !== t) e.textContent = t; };

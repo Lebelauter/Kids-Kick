@@ -7,11 +7,11 @@ import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechse
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { gemerkt, merke, type Spielstand } from './merken';
-import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
+import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, TOR, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
 import { Funk, type Handy, type Stufe } from './handy';
-import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF } from './match';
+import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF, TORWART_ZEIT } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Replay } from './replay';
+import { Replay } from './replay'; import { zeigt } from './tormann';
 import { WERTE, STARK, SUMME, summe, punkt as geben, groesse } from './koennen';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
 import { Liga, VEREINE, TAGE, paarungen, schnitt } from './liga';
@@ -123,7 +123,7 @@ function start() {
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
   // ---------- Karten: Startseite, Neues Spiel, Einstellungen, Hilfe, Pause und Endstand, Turnier, zu zweit
-  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader', 'handy'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
+  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader', 'handy', 'ende'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
   function geh(s: Seite) { auf = s; for (const q of SEITEN) $('#' + q).hidden = q !== s; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu'); }
   document.querySelectorAll<HTMLElement>('[data-geh]').forEach(e => e.onclick = () => { unlock(); sfx.click(); const z = e.dataset.geh as Seite | ''; if (z) { davor = auf; $('#vh').hidden = true; geh(z); } else davor === 'main' ? startseite() : geh(davor); });
   const uhr = (t: number) => { const q = Math.ceil(t); return `${q / 60 | 0}:${String(q % 60).padStart(2, '0')}`; };
@@ -168,6 +168,9 @@ function start() {
   }
   const cupIntro = () => { const c = cupStand(); cupCard('Bolzplatz-Cup', c ? `Angefangen gegen ${cup.team.name}: ${wieSteht(c)}` : cup.running ? `Als Nächstes: ${cup.team.name}` : 'Sechs Siege auf fünf Plätzen bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', c ? 'Weiterspielen' : 'Anstoß!'); };
   function home() { sichern(); nimm(false); void wach?.release().catch(() => {}); wach = null; cup.on = liga.on = false; siegArt = 'cup'; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; startseite(); }
+  // Beenden: Fenster zu. Browser erlauben das nur manchmal, sonst verabschiedet sich das Spiel und ist still
+  $('#aus').onclick = () => { sfx.click(); sichern(); for (const h of funk.da) h.schluss(); void vollbild(false).then(() => { try { window.close(); } catch {} setTimeout(() => { if (auf !== 'ende') return; sleep(true); }, 350); }); geh('ende'); };
+  $('#endz').onclick = () => { sleep(false); unlock(); sfx.click(); startseite(); };
   let nurElf = false; $('#new').onclick = () => { cup.on = liga.on = false; zwei = 0; kickoff(level, FREUNDE); }; $('#noch').onclick = () => kickoff(level, FREUNDE, nurElf);
   $('#weiter').onclick = () => fortsetzen('frei'); $('#cupf').onclick = () => { unlock(); sfx.click(); if (cupStand()) return fortsetzen('lauf'); zurueck = 'main'; cupIntro(); }; $('#neub').onclick = () => { unlock(); sfx.click(); geh('neu'); }; $('#neuz').onclick = () => { sfx.click(); startseite(); };
   let zurueck: Seite = 'main'; // wohin „Zurück“ aus Turnier und zu zweit führt
@@ -279,7 +282,7 @@ function start() {
       else if (e.t === 'aus') { if (!menu) { sfx.whistle(1); toast(e.still === 'ecke' ? 'Ecke!' : e.still === 'abstoss' ? 'Abstoß' : 'Einwurf', e.pow ? 'o' : ''); if (e.still === 'ecke') sfx.klatschen(3, 1.5, .24); } }
       else if (e.t === 'ruhe') { rep.clear(); fokus(); }
       else if (e.t === 'wurf') sfx.pass(.35);
-      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(0, w, e.art ?? 'schuss', e.art === 'pass' || e.art === 'chip' ? Kid.trefft(e.art) - TREFF.pass : 0, m.mode === 'pen' ? 0 : drall(e.who));
+      else if (e.t === 'kick' && e.who) kids[e.who.id].kick(e.who.wurf ? 1 : 0, w, e.art ?? 'schuss', e.art === 'pass' || e.art === 'chip' ? Kid.trefft(e.art) - TREFF.pass : 0, m.mode === 'pen' ? 0 : drall(e.who));
       else if (e.t === 'pass') { if (w > 1) sfx.kick(w - 1); else sfx.pass(w); if (w > 1) shake = .03 + (w - 1) * .15; puff(n0.set(p.x, .08, p.z), w > 1 ? 18 : 6, 2 + w, 'grass', e.v); }
       else if (e.t === 'step') { if (near) sfx.touch(); if (w > .4) puff(n0.set(p.x, .06, p.z), 3, 1.4, 'grass'); }
       else if (e.t === 'touch') sfx.touch(); else if (e.t === 'bounce') { sfx.bounce(w); if (w > 4) puff(n0.set(p.x, .05, p.z), 5, 1.6, 'grass'); }
@@ -310,12 +313,12 @@ function start() {
     text('#spd', rep.label); text('#rec', rep.paused ? '❚❚ PAUSE' : '▶ REPLAY'); $('#kp').classList.toggle('in', !rep.paused); const u = clamp((rep.t - rep.t0) / (rep.t1 - rep.t0), 0, 1); $('#tl i').style.left = u * 100 + '%'; $('#zm i').style.left = (rep.cut ? 30 : 62) + '%'; const el = Math.max(0, Math.floor(DURATION - m.time - (rep.t1 - rep.t))); text('#sp', `SP ${String(el / 60 | 0).padStart(2, '0')}:${String(el % 60).padStart(2, '0')}`);
   }
 
-  /** Was kann dieser Mensch gerade tun? ball = angreifen, ruhe = nur Pässe (Einwurf, Ecke, eigener Torwart), warte = Gegner legt sich den Ball zurecht, abw = verteidigen */
-  type Lage = 'ball' | 'ruhe' | 'warte' | 'abw' | 'elf';
-  const lage = (s: Seat | undefined): Lage => { const t = s?.team ?? 0; return m.mode === 'pen' ? 'elf' : m.still ? m.still.who.team === t ? 'ruhe' : 'warte' : !m.att(t) ? 'abw' : m.owner?.gk ? 'ruhe' : 'ball'; };
+  /** Was kann dieser Mensch gerade tun? ball = angreifen, ruhe = nur Pässe (Einwurf, Ecke), tor = er führt den Torwart mit Ball, frei = ein anderer Mensch führt ihn, warte = Gegner legt sich den Ball zurecht, abw = verteidigen */
+  type Lage = 'ball' | 'ruhe' | 'tor' | 'frei' | 'warte' | 'abw' | 'elf';
+  const lage = (s: Seat | undefined): Lage => { const t = s?.team ?? 0; return m.mode === 'pen' ? 'elf' : m.still ? m.still.who.team === t ? 'ruhe' : 'warte' : !m.att(t) ? 'abw' : m.owner?.gk ? s && s.ctl !== m.owner ? 'frei' : 'tor' : 'ball'; };
   /** Beschriftung je Lage; was fehlt, wird ausgeblendet */
   const LAB: Record<Lage, Partial<Record<Btn, [string, string?]>>> = {
-    ball: { pass: ['PASS'], thru: ['STEIL', 'Pass'], chip: ['FLANKE'], shoot: ['FLACH', 'Schuss'], high: ['HOCH', 'Schuss'], trick: ['TRICK'] }, ruhe: { pass: ['PASS'], chip: ['WEIT'] }, warte: { chip: ['WECHSEL'] },
+    ball: { pass: ['PASS'], thru: ['STEIL', 'Pass'], chip: ['FLANKE'], shoot: ['FLACH', 'Schuss'], high: ['HOCH', 'Schuss'], trick: ['TRICK'] }, ruhe: { pass: ['PASS'], chip: ['WEIT'] }, tor: { pass: ['KURZ', 'Wurf'], chip: ['WEIT', 'Wurf'], shoot: ['ABSTOSS', 'halten'] }, frei: { dash: ['SPRINT'] }, warte: { chip: ['WECHSEL'] },
     abw: { pass: ['HILFE'], thru: ['GRÄTSCHE'], chip: ['WECHSEL'], shoot: ['KLAUEN'], dash: ['SPRINT'] }, elf: { shoot: ['SCHUSS'] } };
   const lagen = new Map<string, Lage>();
 
@@ -329,7 +332,7 @@ function start() {
   }
   const balken = (c: number) => { staerke = c; $('#bar').classList.toggle('on', c > .05); $('#fill').style.transform = `scaleX(${c})`; $('#fill').style.background = c > .82 ? '#e8503a' : '#ffc931'; };
   function schrift(wo: '#btn' | '#fl' | '#fr', l: Lage) {
-    const alt = lagen.get(wo); if (alt === l) return; lagen.set(wo, l); $(wo).dataset.lage = l; if (l === 'ball' && alt === 'abw') input.pulte[wo === '#fr' ? 1 : wo === '#fl' ? 0 : Math.max(0, input.pulte.findIndex(p => p.dev === 'touch'))].frisch = performance.now() + 250;
+    const alt = lagen.get(wo); if (alt === l) return; lagen.set(wo, l); $(wo).dataset.lage = l; if ((l === 'ball' || l === 'tor') && alt === 'abw') input.pulte[wo === '#fr' ? 1 : wo === '#fl' ? 0 : Math.max(0, input.pulte.findIndex(p => p.dev === 'touch'))].frisch = performance.now() + 250;
     document.querySelectorAll<HTMLElement>(`${wo} [data-b]`).forEach(e => { const q = LAB[l][e.dataset.b as Btn]; e.classList.toggle('aus', !q); if (q) e.innerHTML = `<span style="--n:${q[0].length}">${q[0]}</span>${q[1] ? `<small>${q[1]}</small>` : ''}`; }); // Ausgeblendete behalten ihr Wort, bis sie verschwunden sind
   }
   function sticks() { m.seats.forEach((s, k) => { const p = input.pulte[k]; s.stick.x = menu || paused ? 0 : p.x; s.stick.z = menu || paused ? 0 : p.z; Object.assign(s.held, p.held); s.weit = p.weit && !menu && !paused; }); if (!m.seats[1]) { input.pulte[1].pressed.length = input.pulte[1].released.length = 0; } }
@@ -401,18 +404,18 @@ function start() {
     const drin = a === 'ok' || a === 'zurück'; if (inReplay && !paused) { if (drin && navT > .6) skip(); return drin; } const s = seite(); if (!s) return false; navTick(); if (drin && !paused && navT < .6) return true; // wer beim Abpfiff noch Tasten drückt, soll nichts auslösen
     const jetzt = document.activeElement as HTMLElement;
     if (a === 'ok') { if (jetzt.matches('button')) jetzt.click(); }
-    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#kz', '#ligaz', '#ortz', '#hz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
+    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#kz', '#ligaz', '#ortz', '#hz', '#endz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
     else if (a === 'vor' || a === 'davor') { if (s.id === 'umk') { const t = [...document.querySelectorAll<HTMLElement>('#ut button')], i = (ed + 1 + (a === 'vor' ? 1 : 4)) % 5; t[i].click(); zeige(t[i]); } }
     else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } else if (z) (s.id === 'umk' ? $('#uf') : s).scrollBy({ top: z * 160, behavior: 'smooth' }); }
     return true;
   };
   input.onQuelle = pad => { document.body.classList.toggle('pad', pad); if (!pad && !input.imMenue()) (document.activeElement as HTMLElement | null)?.blur?.(); legTxt = ''; };
   /** Tastenworte in Tipps durch die Namen auf dem Controller ersetzen */
-  const taste = (t: string) => { const k = m.seats.map((_, i) => input.markeVon(i)); if (!k[0] || k.some(q => q !== k[0])) return t; const W: Record<string, Taste> = { FLACH: 'shoot', SCHUSS: 'shoot', KLAUEN: 'shoot', HOCH: 'high', PASS: 'pass', STEIL: 'thru', FLANKE: 'chip', WEIT: 'chip', TRICK: 'trick' }; return t.replace(/\b(FLACH|SCHUSS|KLAUEN|HOCH|PASS|STEIL|FLANKE|WEIT|TRICK)\b/g, w => wort(k[0]!, W[w])).replace(/^(Pfeiltasten oder WASD|Daumen links aufs Bild)/, 'Linker Stick'); };
+  const taste = (t: string) => { const k = m.seats.map((_, i) => input.markeVon(i)); if (!k[0] || k.some(q => q !== k[0])) return t; const W: Record<string, Taste> = { FLACH: 'shoot', SCHUSS: 'shoot', KLAUEN: 'shoot', HOCH: 'high', PASS: 'pass', STEIL: 'thru', FLANKE: 'chip', WEIT: 'chip', KURZ: 'pass', ABSTOSS: 'shoot', TRICK: 'trick' }; return t.replace(/\b(FLACH|SCHUSS|KLAUEN|HOCH|PASS|STEIL|FLANKE|WEIT|KURZ|ABSTOSS|TRICK)\b/g, w => wort(k[0]!, W[w])).replace(/^(Pfeiltasten oder WASD|Daumen links aufs Bild)/, 'Linker Stick'); };
   let maus = 0; addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !input.mitPad) return; document.body.classList.add('maus'); clearTimeout(maus); maus = window.setTimeout(() => document.body.classList.remove('maus'), 2000); });
   let legT = 0, legTxt = ''; function legende(dt: number) { // am Anfang jedes Spiels und in der Pause
     const im = !menu && !paused && m.mode === 'play' && !inReplay; if (im) legT += dt; const M = m.seats.map((_, i) => input.markeVon(i)), da = im && legT < 14 && M.some(k => k); $('#leg').classList.toggle('on', da);
-    const pau = paused && M.some(k => k); $('#leg2').hidden = !pau; if (!da && !pau) return; const w = M.map((k, i) => { if (!k || !pau && i && M[0] === k && m.att(m.seats[0].team) === m.att(m.seats[1].team)) return ''; const nr = zwei ? `<b style="--f:${SITZ[i]}">${i + 1}</b>` : ''; return pau ? i && M[0] === k ? '' : `<div>${reihe(k, ANGRIFF)}</div><small>Ohne Ball</small><div>${reihe(k, ABWEHR.filter(q => q[0] !== 'chip'))}</div>` : `<div>${nr}${reihe(k, (l => l === 'ruhe' ? RUHE : l === 'warte' ? ABWEHR.filter(q => q[0] === 'l1') : l === 'ball' || l === 'elf' ? ANGRIFF : ABWEHR.filter(q => q[0] !== 'chip'))(lage(m.seats[i])))}</div>`; }).join('') + (klingt() ? '' : '<small>Für Ton einmal klicken oder eine Taste auf der Tastatur drücken.</small>');
+    const pau = paused && M.some(k => k); $('#leg2').hidden = !pau; if (!da && !pau) return; const w = M.map((k, i) => { if (!k || !pau && i && M[0] === k && m.att(m.seats[0].team) === m.att(m.seats[1].team)) return ''; const nr = zwei ? `<b style="--f:${SITZ[i]}">${i + 1}</b>` : ''; return pau ? i && M[0] === k ? '' : `<div>${reihe(k, ANGRIFF)}</div><small>Ohne Ball</small><div>${reihe(k, ABWEHR.filter(q => q[0] !== 'chip'))}</div>` : `<div>${nr}${reihe(k, (l => l === 'ruhe' ? RUHE : l === 'tor' ? TOR : l === 'warte' ? ABWEHR.filter(q => q[0] === 'l1') : l === 'ball' || l === 'elf' ? ANGRIFF : ABWEHR.filter(q => q[0] !== 'chip'))(lage(m.seats[i])))}</div>`; }).join('') + (klingt() ? '' : '<small>Für Ton einmal klicken oder eine Taste auf der Tastatur drücken.</small>');
     if (w !== legTxt) { legTxt = w; (pau ? $('#leg2') : $('#leg')).innerHTML = w; (pau ? $('#leg') : $('#leg2')).innerHTML = ''; }
   }
   /** Vibration: wer = Nummer des Menschen; ohne Angabe spüren es alle */
@@ -523,6 +526,7 @@ function start() {
   function tips(dt: number) {
     if (m.mode === 'pen') { const P = m.pen!, t = menu || paused ? '' : P.phase === 'fertig' ? '' : P.duell ? P.phase === 'los' || P.phase === 'ziel' && !staerke ? `Spieler ${m.seats.indexOf(P.sa!) + 1} schießt: Ecke halten, SCHUSS. Spieler ${m.seats.indexOf(P.sk!) + 1} hält.` : '' : zwei && P.phase === 'los' ? `Spieler ${m.seats.indexOf((P.sa ?? P.sk)!) + 1} ${P.sa ? 'schießt' : 'hält'}` : P.guard ? 'Halten: Stick in die Ecke!' : P.mine && !staerke && P.phase === 'ziel' && P.res[0].length < 2 ? 'Stick zielt, SCHUSS halten: Kraft' : ''; if (t) text('#tip', taste(t)); $('#tip').className = t ? 'paper on' : ''; return; }
     if (m.still && m.still.act < 0 && !zwei && !menu && !paused && !inReplay && m.mode === 'play' && m.human(m.still.who)) { if (m.still.t > .9) { text('#tip', taste(m.still.k === 'ecke' ? 'Stick zielt, WEIT flankt, PASS kurz' : 'Stick zielt, PASS wirft kurz, WEIT wirft weit')); $('#tip').className = 'paper on'; } else $('#tip').className = ''; return; }
+    { const o = m.owner, s = o?.gk && m.seat(o); if (s && !m.still && !menu && !paused && !inReplay && m.mode === 'play') { const rest = Math.ceil(TORWART_ZEIT - o!.hold), wer = zwei ? `Spieler ${m.seats.indexOf(s) + 1}: ` : ''; if (o!.wurf || o!.hold < .9) $('#tip').className = ''; else { text('#tip', wer + (rest <= 3 ? `Schnell abwerfen: ${Math.max(1, rest)}` : taste('Stick zielt. KURZ, WEIT oder ABSTOSS halten'))); $('#tip').className = 'paper on'; } return; } }
     const el = $('#tip'), q = TIPS[tip], live = !!q && !zwei && !menu && !paused && m.mode === 'play' && !inReplay; if (!live) { el.className = ''; return; }
     tipT += dt; if (tipT < .8) { el.className = ''; return; } if (q[1]()) tipOn = 1.2; else tipOn -= dt; const on = tipOn > 0; if (on) { text('#tip', taste(q[0])); el.className = 'paper on'; } else el.className = '';
     if (tipT > 1.6 && q[2]() || tipT > 25) { tip++; tipT = 0; tipOn = 0; store('tipps', tip); el.className = ''; }
@@ -565,9 +569,9 @@ function start() {
     if (!inReplay && cere < 0 && ed === -2) {
     const party = m.mode === 'banner' || m.mode === 'end' || m.mode === 'pen' && m.pen!.phase === 'fertig' && m.pen!.t > .25;
     m.pl.forEach((p, i) => {
-      const k = kids[i], own = m.owner === p, won = party && (m.pen ? m.mode === 'pen' ? m.pen.ok ? m.pen.team : 1 - m.pen.team : +(m.final[0] < m.final[1]) : m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la));
+      const k = kids[i], own = m.owner === p, won = party && (m.pen ? m.mode === 'pen' ? m.pen.ok ? m.pen.team : 1 - m.pen.team : +(m.final[0] < m.final[1]) : m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la)); if (own && p.gk) la = p.wurf || p.diveT >= 0 || p.auf >= 0 ? 0 : Math.sin((p.hold - .7) * 1.7) * .6 * smoothstep(p.hold, .7, 1.1); // hält er den Ball, schaut er sich um
       k.cheer = lerp(k.cheer, won ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, party && !won && (i % 4 !== 1 || m.mode === 'pen' && p === m.pen!.shooter) && !(m.mode === 'pen' && p.diveT >= 0) ? 1 : 0, 1 - Math.exp(-dt * 5)); if (won && m.mode !== 'pen') { let d = -p.head; d = Math.atan2(Math.sin(d), Math.cos(d)); p.head += d * Math.min(1, dt * 6); }
-      k.slide = p.slide >= 0 ? 1 : 0; k.fall = p.fall > .15 ? 1 : 0; k.hold = own && p.gk ? 1 : 0; { const S = m.still, w = S?.who === p && S.k === 'einwurf'; k.griff = w ? 1 : 0; if (w) { k.griffY = ball.p.y / k.mass; k.griffZ = ((ball.p.x - p.p.x) * fx + (ball.p.z - p.p.z) * fz) / k.mass; k.griffW = .15; } } k.dive = p.diveT >= 0 && p.diveT < .8 ? -p.dive * (Math.sin(p.head) < 0 ? -1 : 1) : 0; k.diveT = p.diveT; k.diveY = p.diveY / k.mass;
+      k.slide = p.slide >= 0 ? 1 : 0; k.fall = p.fall > .15 ? 1 : 0; k.hold = own && p.gk ? 1 : 0; k.wurf = p.wurf?.k ?? null; if (p.wurf) k.wurfT = p.wurf.t; k.zeigen = own && p.gk && p.diveT < 0 && p.auf < 0 && !m.still ? zeigt(p.hold) : 0; { const S = m.still, w = S?.who === p && S.k === 'einwurf'; k.griff = w ? 1 : 0; if (w) { k.griffY = ball.p.y / k.mass; k.griffZ = ((ball.p.x - p.p.x) * fx + (ball.p.z - p.p.z) * fz) / k.mass; k.griffW = .15; } } k.dive = p.diveT >= 0 && p.diveT < .8 ? -p.dive * (Math.sin(p.head) < 0 ? -1 : 1) : 0; k.diveT = p.diveT; k.diveY = p.diveY / k.mass;
       const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y / k.mass; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .15 && !A.done) { k.kick(1, .8, 'schuss', .15 - (A.dur - A.t)); } }
       { const T = p.trick, st = T?.k === 'step'; k.trick = st ? 1 : 0; if (st) { k.trickT = T!.t / .46; k.trickSide = -T!.side; } k.fooled = p.fooled > .12 && !k.slide ? 1 : 0; }
       if (p.poke > 0 && k.kickT < 0) k.kick(0, .15, 'spitz', p.poke);
@@ -580,14 +584,15 @@ function start() {
           const Pe = m.mode === 'pen' ? m.pen! : null, wach = p.gk && !own && p.diveT < 0 && (spiel ? d < 14 : !!Pe && p === Pe.keeper && Pe.phase !== 'fertig'), vb = (ball.v.x * bx + ball.v.z * bz) / -(d || 1), an = wach && !m.owner && ball.in === 0 && vb > 3 && d < vb * .2 + .35 && Math.abs(k.ball.x) < .62 && ib.y < 1.8; k.tor = wach ? 1 : 0; if (Pe) k.bereit = p === Pe.shooter && Pe.phase === 'ziel' ? .45 : 0; if (p.gk && !S) { k.griff = an ? 1 : 0; if (an) { k.griffX = clamp(k.ball.x, -.5, .5); k.griffY = clamp(k.ball.y, .2, 1.62); k.griffZ = clamp(k.ball.z, .2, .36); k.griffW = .13; } } else k.griffX = 0; }
         k.nick = own && !p.gk ? .12 + .22 * (Math.sin(clock * .0021 + i * 2) > -.2 ? 1 : 0) * (p.speed > 6.5 ? .6 : 1) : d < 3 ? clamp(.35 - ib.y * .3, -.3, .3) : -.02;
         if (ecke && S!.act >= .24 - Kid.trefft(S!.b === 'pass' ? 'pass' : 'chip') && k.kickT < 0) k.kick(0, .5, S!.b === 'pass' ? 'pass' : 'chip'); lxx = lx; }
-      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : p.speed / k.mass, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own ? .3 : 1), lxx, fwd);
+      k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 ? 0 : p.speed / k.mass, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own && !p.gk ? .3 : 1), lxx, fwd);
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
     for (const f of world.fans) f.root.position.y = (f.root.userData.y ?? 0) + (party ? Math.abs(Math.sin(now * .012 + f.root.position.x)) * .22 : 0);
     const c = kids[m.ctl.id].root.position; ring.visible = vis; mk.visible = vis && !zwei; ring.position.set(c.x, .045, c.z); mk.position.set(c.x, 1.96 + Math.sin(now * .006) * .04, c.z);
     ring.geometry.setDrawRange(0, zwei || input.mitPad ? Math.ceil(m.ctl.stam * 40) * 6 : Infinity); ring2.visible = vis && !!zwei; const elf = !!zwei && m.mode === 'pen' && !menu;
     schild2.forEach((q, i) => { const s = m.seats[i], P = m.pen, da = !!zwei && !!s && (vis || elf && (s === P!.sa || s === P!.sk)); q.visible = da; if (!da) return; const o = kids[s.ctl.id].root.position; q.position.set(o.x, (s.ctl.air ? 2.2 : 2) + Math.sin(now * .006 + i) * .03, o.z); q.quaternion.copy(cam.quaternion); q.scale.setScalar(elf && s === P!.sk && !P!.guard ? .75 : elf ? .5 : weite); if (i) { ring2.position.set(o.x, .045, o.z); ring2.geometry.setDrawRange(0, Math.ceil(s.ctl.stam * 40) * 6); } });
-    const tgt = vis && m.owner && m.human(m.owner) ? m.aim(m.owner) : vis && m.target && !m.human(m.target) && m.crew(m.target.team).length ? m.target : null; aimRing.visible = aimRing2.visible = !!tgt; if (tgt) { const q = kids[tgt.id].root.position; aimRing.position.set(q.x, .045, q.z); aimRing2.position.copy(aimRing.position); }
+    const TW = vis && m.owner?.gk && m.human(m.owner) ? m.owner : null; if (TW) { aimRing.visible = aimRing2.visible = false; if (!TW.wurf && m.bereit(TW)) { if (TW.charge > 0) { aimRing.visible = aimRing2.visible = true; const { L } = m.landung(TW, TW.charge); aimRing.position.set(L.x, .045, L.z); aimRing2.position.copy(aimRing.position); } else for (const [R2, w] of [[aimRing, false], [aimRing2, true]] as const) { const q = m.empfaenger(TW, w); if (q) { const c = kids[q.id].root.position; R2.visible = true; R2.position.set(c.x, .045, c.z); } } } }
+    else { const tgt = vis && m.owner && m.human(m.owner) ? m.aim(m.owner) : vis && m.target && !m.human(m.target) && m.crew(m.target.team).length ? m.target : null; aimRing.visible = aimRing2.visible = !!tgt; if (tgt) { const q = kids[tgt.id].root.position; aimRing.position.set(q.x, .045, q.z); aimRing2.position.copy(aimRing.position); } }
     // Ball
     ballMesh.position.copy(ib); ballSh.position.copy(ib); ax.set(ball.v.z, 0, -ball.v.x); const w = ax.length(); if (w > .05) ballMesh.quaternion.premultiply(dq.setFromAxisAngle(ax.divideScalar(w), w * gdt / BALL_R));
     if (!menu && !paused && (m.mode === 'play' || m.mode === 'net')) rep.record(m, ib);

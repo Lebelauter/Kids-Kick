@@ -25,7 +25,9 @@ const FORM: Partial<Record<Taste, string>> = { pass: '<path d="M7 7l10 10M17 7L7
 export const zeichen = (k: Marke, t: Taste) => { const f = FORM[t]; return `<i class="tz ${k} ${t}" role="img" aria-label="${WORT[k][t]}">${!f ? WORT[k][t] : k === 'ps' ? `<svg viewBox="0 0 24 24">${f}</svg>` : k === 'xbox' ? WORT[k][t] : `<svg viewBox="0 0 24 24" class="kr">${[[12, 5.5, 'thru'], [18.5, 12, 'shoot'], [12, 18.5, 'pass'], [5.5, 12, 'chip']].map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r="${n === t ? 4 : 1.6}"/>`).join('')}</svg>`}</i>`; };
 export const ANGRIFF: [Taste, string][] = [['pass', 'Pass'], ['thru', 'Steilpass'], ['chip', 'Flanke'], ['shoot', 'Flachschuss'], ['high', 'Hochschuss'], ['trick', 'Trick'], ['dash', 'Sprint']];
 export const ABWEHR: [Taste, string][] = [['pass', 'Hilfe holen'], ['shoot', 'Ball klauen'], ['thru', 'Grätsche'], ['chip', 'Wechseln'], ['l1', 'Wechseln'], ['dash', 'Sprint']];
-/** Ball ruht oder liegt beim eigenen Torwart: nur Pässe */
+/** Der eigene Torwart hat den Ball */
+export const TOR: [Taste, string][] = [['pass', 'Kurz werfen'], ['chip', 'Weit werfen'], ['shoot', 'Abstoß']];
+/** Ball ruht: nur Pässe */
 export const RUHE: [Taste, string][] = [['pass', 'Pass'], ['chip', 'Weit']];
 export const reihe = (k: Marke, l: [Taste, string][]) => l.map(([t, n]) => `<span>${zeichen(k, t)}${n}</span>`).join('');
 

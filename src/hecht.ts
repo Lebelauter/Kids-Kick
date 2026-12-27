@@ -1,6 +1,6 @@
 // Hechtsprung des Torwarts als Zeitkurven. Rechnet nur: die Spiellogik nutzt die Hände für den Ball, die Figur alles für die Pose.
 /** Weiche Kurve durch Stützpunkte (Hermite) */
-export function kurve(ts: number[], vs: number[], t: number) {
+export function kurve(ts: readonly number[], vs: readonly number[], t: number) {
   const n = ts.length - 1; if (t <= ts[0]) return vs[0]; if (t >= ts[n]) return vs[n]; let i = 0; while (t > ts[i + 1]) i++;
   const m = (k: number) => k <= 0 || k >= n ? 0 : (vs[k + 1] - vs[k - 1]) / (ts[k + 1] - ts[k - 1]), h = ts[i + 1] - ts[i], u = (t - ts[i]) / h, a = u * u * (3 - 2 * u); return vs[i] * (1 - a) + vs[i + 1] * a + h * u * (1 - u) * (m(i) * (1 - u) - m(i + 1) * u);
 }
