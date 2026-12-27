@@ -3,12 +3,14 @@ import * as KO from './koennen';
 import { MathUtils } from 'three';
 import { BALL_R, TREFF, G, rand, type Match, type Player, type Seat } from './match';
 import { PITCH } from './paint';
-const { clamp, lerp, smoothstep } = MathUtils, SPOT = 7, ROUNDS = 5, DIVE = .3;
+const { clamp, lerp, smoothstep } = MathUtils, SPOT = 7, ROUNDS = 5, DIVE = .3, LAUF = .95; // Anlauf in Sekunden
+/** Anlauf im Bogen: Start schräg hinter dem Ball, Standbein links daneben (Meter ab Elfmeterpunkt) */
+const A0 = [-2.95, -1.5], A1 = [-1.5, -1.15], A2 = [-.42, -.16], bogen = (f: number, i: number) => A0[i] * (1 - f) ** 2 + 2 * A1[i] * f * (1 - f) + A2[i] * f * f;
 export class Shootout {
   res: number[][] = [[], []]; team = rand() < .5 ? 0 : 1; phase: 'los' | 'ziel' | 'lauf' | 'flug' | 'fertig' = 'los'; t = 0; over = false;
   shooter!: Player; keeper!: Player; aim = { z: 0, y: .9 }; target = { z: 0, y: .9 }; pow = .5; ok = false; wait = 0; cut = 0; // cut zählt hoch: Kamera springt
-  private saved = false; private dv = { t: -1, z: 0, y: 0, z0: 0 }; private plan = { at: 9, z: 0, y: 0 }; private last = 0; private kx = 0; private hit = false;
-  constructor(private m: Match) { this.next(1.5); }
+  private saved = false; private dv = { t: -1, z: 0, y: 0, z0: 0 }; private plan = { at: 9, z: 0, y: 0 }; private last = 0; private kx = 0; private hit = false; private tanz = 0; private nachT = 9;
+  constructor(private m: Match) { this.next(1.7); }
   private ecke = { x: 0, z: 0, t: 9 };                                           // zuletzt gehaltene Richtung; Daumen gehen oft gleichzeitig hoch
   sa: Seat | undefined; sk: Seat | undefined;                                    // wer schießt, wer hält (Mensch oder leer)
   get mine() { return !!this.sa; }                                               // ein Mensch schießt
@@ -24,7 +26,7 @@ export class Shootout {
     this.shooter = m.pl[this.team * 4 + 3 - i % 4]; this.keeper = m.pl[(1 - this.team) * 4]; let q = 0;
     for (const p of m.pl) {
       Object.assign(p, { stam: 1, stun: 0, fall: 0, slide: -1, poke: -1, dive: 0, diveT: -1, diveY: 0, kick: null, dash: 0, charge: 0, air: null, trick: null, fooled: 0, call: 0, accX: 0, accZ: 0 }); p.v.set(0, 0, 0); p.head = Math.PI / 2;
-      if (p === this.shooter) p.p.set(this.spot - 2.3, 0, -.75); else if (p === this.keeper) { p.p.set(PITCH.x - .35, 0, 0); p.head = -Math.PI / 2; } else { p.p.set(PITCH.x - 15.8, 0, (q - 2.5) * 1.15); q++; } p.prev.copy(p.p);
+      if (p === this.shooter) p.p.set(this.spot - .75, 0, -.3); else if (p === this.keeper) { p.p.set(PITCH.x - .35, 0, 0); p.head = -Math.PI / 2; } else { p.p.set(PITCH.x - 15.8, 0, (q - 2.5) * 1.15); q++; } p.prev.copy(p.p);
     }
     this.kx = this.keeper.p.x; m.owner = m.target = null; if (this.sa) this.sa.ctl = this.shooter; if (this.sk) this.sk.ctl = this.keeper; for (const s of m.seats) if (s !== this.sa && s !== this.sk && (s.ctl === this.shooter || s.ctl === this.keeper)) s.ctl = m.pl.find(p => p.team === s.team && !p.gk && p !== this.shooter)!; // wer gerade zuschaut, steuert ein anderes Kind
     b.p.set(this.spot, BALL_R, 0); b.prev.copy(b.p); b.v.set(0, 0, 0); b.curl = b.in = 0;
@@ -34,6 +36,12 @@ export class Shootout {
   shoot(pow: number) { if (this.phase !== 'ziel') return; this.pow = pow; if (this.duell) { const { x, z } = this.ecke, k = Math.hypot(x, z) / (Math.max(Math.abs(x), Math.abs(z)) || 1); this.aim = { z: x * k * 1.72, y: clamp(.9 - z * k * .7, .2, 1.6) }; } const s = this.spread(pow), g = () => (rand() + rand() - 1) * s; this.target = { z: this.aim.z + g(), y: Math.max(.12, this.aim.y + g() * .7 + Math.max(0, pow - .82) * 4.5) }; this.phase = 'lauf'; this.t = 0; }
   step(dt: number) {
     const m = this.m, b = m.ball, S = this.shooter, K = this.keeper, st = this.sa?.stick ?? { x: 0, z: 0 }, sk = this.sk?.stick ?? st, L = this.duell ? -1 : 1; this.t += dt; b.prev.copy(b.p); for (const p of m.pl) { p.prev.copy(p.p); p.v.set(0, 0, 0); if (p.diveT >= 0) p.diveT = Math.min(p.diveT + dt, this.phase === 'fertig' && this.t > .9 ? 2 : .7); }
+    if (this.phase === 'los') { // Ball liegt: rückwärts zum Anlaufpunkt gehen, den Blick auf dem Ball
+      const f = smoothstep(clamp((this.t - .1) / Math.max(.6, this.wait - .15), 0, 1), 0, 1), x = this.spot + lerp(-.75, A0[0], f), z = lerp(-.3, A0[1], f); S.v.set((x - S.p.x) / dt, 0, (z - S.p.z) / dt); S.p.x = x; S.p.z = z; S.head = Math.atan2(b.p.x - x, b.p.z - z);
+    }
+    if (!this.sk && this.dv.t < 0 && (this.phase === 'ziel' || this.phase === 'lauf')) { // KI-Torwart tänzelt auf der Linie und steht beim Schuss in der Mitte
+      this.tanz += dt; const z = this.phase === 'ziel' ? Math.sin(this.tanz * 2.3) * .3 : K.p.z * Math.exp(-dt * 5); const v = clamp((z - K.p.z) / dt, -1.1, 1.1); K.v.z = v; K.p.z += v * dt;
+    }
     if (this.phase === 'los' && this.t > this.wait) {
       this.phase = 'ziel'; this.t = 0; this.wait = this.mine ? 12 : .5 + rand() * .7;
       if (!this.mine) { const a = m.lv(S.team).aim; this.aim = { z: (rand() < .5 ? -1 : 1) * lerp(.7, 1.72, rand()), y: rand() < .55 ? .2 + rand() * .5 : .8 + rand() * .75 }; this.aim.z += (rand() - .5) * a * 1.6; if (rand() < a * .3) rand() < .6 ? this.aim.z = Math.sign(this.aim.z) * 2.5 : this.aim.y = 2.7; } // auch mal daneben
@@ -42,9 +50,11 @@ export class Shootout {
       if (this.mine && !this.duell) { this.aim.z = clamp(this.aim.z + st.x * dt * 2.7, -2.2, 2.2); this.aim.y = clamp(this.aim.y - st.z * dt * 2.1, .15, 2); }
       if (this.t > this.wait) this.shoot(this.mine ? .45 : lerp(.2, .55, rand()) + (.3 - m.lv(S.team).aim) * 1.8);
     } else if (this.phase === 'lauf') {
-      const f = clamp(this.t / .5, 0, 1), x0 = this.spot - 2.3, x1 = this.spot - .42, z0 = -.75, z1 = -.16; S.p.x = lerp(x0, x1, f); S.p.z = lerp(z0, z1, f); if (f < 1) S.v.set((x1 - x0) / .5, 0, (z1 - z0) / .5);
-      S.head = lerp(Math.atan2(x1 - x0, z1 - z0), Math.atan2(SPOT, this.target.z), f); if (this.t >= .51 - TREFF.schuss && !this.hit) { this.hit = true; m.emit('kick', undefined, { who: S, pow: this.pow }); }
-      if (this.t >= .51) this.strike();
+      const g = (t: number) => clamp(t / LAUF, 0, 1) ** 1.45, f = g(this.t), x = this.spot + bogen(f, 0), z = bogen(f, 1); if (f < 1) S.v.set((x - S.p.x) / dt, 0, (z - S.p.z) / dt).clampLength(0, 5.2); S.p.x = x; S.p.z = z;
+      const f2 = Math.min(1, f + .04), lx = bogen(f2, 0) - bogen(f2 - .04, 0), lz = bogen(f2, 1) - bogen(f2 - .04, 1), ziel = Math.atan2(SPOT, this.target.z); S.head = lerp(Math.atan2(lx, lz), ziel, smoothstep(f, .72, 1)); if (this.t >= LAUF + .01 - TREFF.schuss && !this.hit) { this.hit = true; m.emit('kick', undefined, { who: S, pow: this.pow }); }
+      if (this.t >= LAUF + .01) this.strike();
+    } else if ((this.phase === 'flug' || this.phase === 'fertig') && this.nachT < 1.2) { // Schwung mitnehmen: zwei, drei Schritte auslaufen
+      this.nachT += dt; const v = 3.3 * Math.exp(-this.nachT * 3) * (1 - smoothstep(this.nachT, .8, 1.2)); S.v.set(Math.sin(S.head) * v, 0, Math.cos(S.head) * v); S.p.x += S.v.x * dt; S.p.z += S.v.z * dt;
     }
     if (this.sk && this.phase !== 'fertig') { // Mensch im Tor: vorher tänzeln, ab dem Schuss hechten
       if (this.dv.t < 0 && this.phase !== 'flug') { const z = clamp(K.p.z - sk.x * L * 1.6 * dt, -.45, .45); K.v.z = (z - K.p.z) / dt; K.p.z = z; }
@@ -56,11 +66,11 @@ export class Shootout {
     if (this.phase === 'flug') {
       if (!this.saved && b.in === 0 && Math.abs(b.p.x - this.kx) < .3 && this.touches()) { this.saved = true; m.stats.save[K.team]++; m.emit('save', b.p, { who: K }); b.v.set(-(2.5 + rand() * 3), 1.2 + rand() * 2, (Math.sign(b.p.z - K.p.z) || 1) * (3 + rand() * 4)); b.p.x = Math.min(b.p.x, this.kx - .2); return this.done(false); }
       if (b.in) return this.done(true); if (this.t > 1.5 || Math.abs(b.p.x) > PITCH.x + .6 || this.t > .3 && b.v.x < -.5 && b.p.x < PITCH.x - 1.6) this.done(false);
-    } else if (this.phase === 'fertig' && this.t > (this.over ? 1.5 : 1.9)) { if (this.over) { m.mode = 'end'; m.modeT = 0; m.emit('end'); } else { this.team = 1 - this.team; this.next(.7); } }
+    } else if (this.phase === 'fertig' && this.t > (this.over ? 1.5 : 1.9)) { if (this.over) { m.mode = 'end'; m.modeT = 0; m.emit('end'); } else { this.team = 1 - this.team; this.next(1.35); } }
   }
   private jump() { const K = this.keeper; this.dv = { t: 0, z: 0, y: .75, z0: K.p.z }; K.diveT = 0; }
   private strike() {
-    const b = this.m.ball, v = lerp(12.5, 22, this.pow), dx = PITCH.x - b.p.x, T = dx / v, q = 1.027; b.v.set(v * q, (this.target.y - b.p.y) / T + G / 2 * T, this.target.z / T * q); this.phase = 'flug'; this.t = 0; this.m.stats.shot[this.team]++; this.m.emit('pass', b.p, { pow: 1 + this.pow, v: b.v.clone() });
+    const b = this.m.ball, v = lerp(12.5, 22, this.pow), dx = PITCH.x - b.p.x, T = dx / v, q = 1.027; b.v.set(v * q, (this.target.y - b.p.y) / T + G / 2 * T, this.target.z / T * q); this.phase = 'flug'; this.t = this.nachT = 0; this.m.stats.shot[this.team]++; this.m.emit('pass', b.p, { pow: 1 + this.pow, v: b.v.clone() });
     if (this.sk) return; const L = this.m.lv(this.keeper.team), side = Math.sign(this.target.z), mid = Math.abs(this.target.z) < .6; // KI-Torwart: rät, liest langsame Schüsse und merkt sich die Lieblingsecke
     const right = rand() < L.save * .62 + this.keeper.k[KO.A] * .025 + (side === this.last && !mid ? .14 : 0) + smoothstep(T, .44, .56) * .5, e = () => (rand() - .5) * .95; this.last = mid ? 0 : side; this.plan.at = .02 + rand() * .07;
     if (right) { this.plan.z = clamp(this.target.z + e(), -1.5, 1.5); this.plan.y = clamp(this.target.y + e(), .15, 1.3); } else { this.plan.z = (mid ? (rand() < .5 ? -1 : 1) : -side) * (1.1 + rand() * .5); this.plan.y = .3 + rand() * .9; }

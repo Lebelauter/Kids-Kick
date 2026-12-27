@@ -4,6 +4,7 @@ import { PITCH, WET, puddle, rutscht } from './paint';
 import { Shootout } from './penalty';
 import type { Goal } from './goal';
 import * as KO from './koennen';
+import { hecht } from './hecht';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
 export const BALL_R = .15; export const G = 9.81, rand = Math.random;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), d2 = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -20,8 +21,8 @@ export const LEVELS: Level[] = [
   { name: 'Piraten', speed: 0.85, react: 0.32, poke: 0.32, slide: .03, aim: 0.225, save: 0.66, gkReact: 0.24, fool: 0.87, trick: 0.03, linie: 0.44, geduld: 1.1, kond: 0, gegen: 0, art: 'Steht tief' },
   { name: 'Himbeer', speed: 0.845, react: 0.31, poke: 0.33, slide: .06, aim: 0.24, save: 0.65, gkReact: 0.235, fool: 0.82, trick: 0.06, linie: 0.55, geduld: 0.8, kond: 8, gegen: 0, art: 'Lauert im Mittelfeld' },
   { name: 'Füchse', speed: 0.838, react: 0.305, poke: 0.31, slide: .06, aim: 0.255, save: 0.65, gkReact: 0.24, fool: 0.78, trick: 0.08, linie: 0.6, geduld: 0.6, kond: 12, gegen: 1, art: 'Lauert im Mittelfeld' }, // auf glattem, engem Platz: spielt sich schwerer, als die Zahlen aussehen
-  { name: 'Falter', speed: 0.842, react: .315, poke: .32, slide: .11, aim: .245, save: 0.62, gkReact: .245, fool: 0.7, trick: 0.1, linie: 0.8, geduld: 0.3, kond: 16, gegen: 1.5, art: 'Presst in Wellen' },
-  { name: 'Löwen', speed: 0.87, react: 0.28, poke: 0.37, slide: .12, aim: .24, save: 0.65, gkReact: .24, fool: 0.68, trick: 0.12, linie: 1.1, geduld: 0, kond: 60, gegen: 3, art: 'Presst immer' },
+  { name: 'Falter', speed: 0.856, react: .3, poke: .34, slide: .11, aim: .245, save: 0.62, gkReact: .245, fool: 0.7, trick: 0.1, linie: 0.8, geduld: 0.3, kond: 16, gegen: 1.5, art: 'Presst in Wellen' },
+  { name: 'Löwen', speed: 0.884, react: 0.27, poke: 0.37, slide: .12, aim: .24, save: 0.65, gkReact: .24, fool: 0.68, trick: 0.12, linie: 1.1, geduld: 0, kond: 60, gegen: 3, art: 'Presst immer' },
 ];
 const MATES: Level = { name: 'Mitspieler', speed: .96, react: .16, poke: .5, slide: .1, aim: .1, save: .88, gkReact: .15, fool: 0.55, trick: 0.05, linie: 9, geduld: 0, kond: 99, gegen: 0, art: '' }; // Mitspieler des Menschen
 const DUELL: Level = { name: 'Duell', speed: .96, react: .2, poke: .4, slide: .08, aim: .15, save: .62, gkReact: .24, fool: .72, trick: 0, linie: 9, geduld: 0, kond: 99, gegen: 0, art: '' }; // zu zweit gegeneinander: beide Teams gleich stark
@@ -36,7 +37,7 @@ export class Player {
   p = new V3(); prev = new V3(); v = new V3(); head = 0; dash = 0; dashCd = 0; stam = 1; free = 0; stun = 0; fall = 0;
   slide = -1; poke = -1; pokeCd = 0; dive = 0; diveT = -1; diveV = 0; diveY = 0; react = 0; slip = 1; hold = 0; hit = false;
   leadA = 0; touch = 0; had = false; ownT = 0; charge = 0; kick: Tritt | null = null;
-  want = { x: 0, z: 0, sprint: false }; air: Air | null = null; airWill = false; spot = new V3(); fast = false; thinkT = rand() * .2; accX = 0; accZ = 0; call = 0; run = 0;
+  want = { x: 0, z: 0, sprint: false }; air: Air | null = null; airWill = false; spot = new V3(); fast = false; thinkT = rand() * .2; accX = 0; accZ = 0; call = 0; run = 0; /** rückt gerade nach: läuft etwas schneller und wird nicht müde */ nach = 0;
   trick: Trick | null = null; trickCd = 0; fooled = 0; learn = 0; past: { foe: Player; side: number; dx: number; dz: number; t: number } | null = null;
   /** Fähigkeiten: Abstand zum Durchschnitt (−2 bis +2) und besondere Stärke (−1 = keine) */
   k = [0, 0, 0, 0, 0, 0]; stark = -1;
@@ -148,7 +149,7 @@ export class Match {
 
   // ---------- Vorhersage
   ballAt(t: number, o: V) { const b = this.ball, v = Math.hypot(b.v.x, b.v.z), air = b.p.y > .5 || b.v.y > 1.5, a = air ? .6 : rutscht() ? 1.55 : 2.3, T = Math.min(t, v / a), s = v > .1 ? (v * T - a * T * T / 2) / v : 0; const f = (v: number, w: number) => PITCH.yard && Math.abs(v) > w ? Math.sign(v) * Math.max(-w, w - (Math.abs(v) - w) * .7) : clamp(v, -w, w); o.set(f(b.p.x + b.v.x * s, PITCH.wx + .4), 0, f(b.p.z + b.v.z * s, PITCH.wz + .1)); return o; }
-  private tmp = new V3(); private splashT = 0;
+  private tmp = new V3(); private tmp2 = new V3(); private splashT = 0;
   intercept(p: Player) {
     const sp = 6.6 * this.pace(p.team) * (1 + p.k[KO.T] * .03), y0 = this.ball.p.y, vy = this.ball.v.y;
     for (let t = 0; t < 2.6; t += .08) { const y = y0 + vy * t - G / 2 * t * t; if (y > 1.1) continue; this.ballAt(t, this.tmp); if (d2(p.p, this.tmp) - .5 < sp * t) return { x: this.tmp.x, z: this.tmp.z, t }; }
@@ -257,13 +258,14 @@ export class Match {
     p.airWill = !this.owner && poss === t && (this.target === p || this.chaser[t] === p) && b.p.y > .6 && Math.hypot(s * PITCH.x - p.p.x, p.p.z) < 12 && (p.airWill || rand() < .55);
     const block = poss !== t && !this.tak[t].an; if (this.target === p || (!this.owner && this.chaser[t] === p && !(block && this.target))) { const i = this.intercept(p); p.thinkT = Math.min(p.thinkT, .09); return this.go(p, i.x, i.z, p.run > 0 || i.t > .35 || poss !== t); }
     if (poss === t) { // Freilaufen: beste von mehreren Stellen
-      if (p.run > 0) return; const c = this.owner?.p ?? b.p, i = p.id % 4; let bs = -99, bx = 0, bz = 0; const base = [0, -3.5, 5, 3][i] + (this.konter(t) ? i === 1 ? 1 : 3 : -clamp((.8 - this.lv(t).linie) * 6, 0, 2.2)) + (this.owner?.gk ? 5.5 : 0), lane = i === 1 ? 0 : i === 2 ? -1 : 1;
+      if (p.run > 0) return; const c = this.tmp2.copy(this.owner?.p ?? b.p), i = p.id % 4; if (this.crew(t).length && this.owner && !this.owner.gk) c.x = clamp(c.x + clamp(this.owner.v.x * .45, -3, 3), 3 - PITCH.x, PITCH.x - 3); // dorthin, wo der Ballführende gleich ist
+      let bs = -99, bx = 0, bz = 0; const mit = this.crew(t).length > 0, hinten = mit && (c.x - p.p.x) * s > -1.5 && !this.owner?.gk, base = (mit ? [0, -.5, 3.6, 2.8] : [0, -3.5, 5, 3])[i] + (hinten ? 1.5 : 0) + (this.konter(t) ? i === 1 ? 1 : 3 : -clamp((.8 - this.lv(t).linie) * 6, 0, 2.2)) + (this.owner?.gk ? 5.5 : 0), lane = i === 1 ? 0 : i === 2 ? -1 : 1;
       for (let k = 0; k < 12; k++) {
         const x = k ? clamp(c.x + s * (base + (rand() - .4) * 7), 2.5 - PITCH.x, PITCH.x - 2.5) : p.spot.x, z = k ? clamp((lane * s * (rand() * 6.5 + 2.2) + (i === 1 ? (rand() - .5) * 9 : 0)) * PITCH.z / 11.5, 1.5 - PITCH.z, PITCH.z - 1.5) : p.spot.z; this.tmp.set(x, 0, z); const q = this.tmp;
-        let v = Math.min(this.open(q, t), 4.5) * .5 + this.lane(c, q, t) * 2.4 + x * s * .07 - Math.abs(Math.hypot(x - c.x, z - c.z) - (PITCH.yard ? 5 : 7)) * .24 - d2(p.p, q) * .1 + (k ? 0 : .35);
+        let v = Math.min(this.open(q, t), 4.5) * .5 + this.lane(this.owner?.p ?? b.p, q, t) * (mit ? 4 : 2.4) + x * s * .07 - Math.abs(Math.hypot(x - c.x, z - c.z) - (PITCH.yard ? 5 : 7)) * .24 - d2(p.p, q) * (mit ? .04 : .1) + (k ? 0 : .35) - (mit && !this.owner?.gk ? Math.max(0, (c.x - q.x) * s + (i === 1 ? -1.5 : -3)) * .45 : 0);
         for (const m of this.pl) if (m.team === t && m !== p && d2(m.spot, q) < 4.5) v -= 1.3; if (x * s > PITCH.x / 2) v += (1 - Math.abs(z) / 10) * .8; if (v > bs) { bs = v; bx = x; bz = z; }
       }
-      p.call = this.crew(t).length && this.owner && this.open(p.p, t) > 2.6 && this.lane(c, p.p, t) > .75 ? .7 : 0; return this.go(p, bx, bz, d2(p.p, this.tmp.set(bx, 0, bz)) > (this.konter(t) ? 1.2 : 3));
+      p.call = this.crew(t).length && this.owner && this.open(p.p, t) > 2.6 && this.lane(c, p.p, t) > .75 ? .7 : 0; return this.go(p, bx, bz, d2(p.p, this.tmp.set(bx, 0, bz)) > (hinten ? .8 : this.konter(t) ? 1.2 : 3)), void (p.nach = hinten ? .3 : 0);
     }
     // Verteidigen
     if (this.owner?.gk && this.chaser[t] === p) return this.go(p, b.p.x - s * 7, b.p.z * .5, false); // Abwurf: Abstand halten
@@ -346,8 +348,8 @@ export class Match {
     else if (p.slide >= 0) { p.slide += dt; p.v.multiplyScalar(Math.exp(-dt * (p.slide < .3 ? WET.on ? .5 : 1.2 : WET.on ? 4 : 6))); if (p.slide > .5) { p.slide = -1; p.stun = p.hit ? .16 : .42; } p.accX = p.accZ = 0; }
     else if (p.diveT >= 0) { p.diveT += dt; const k = p.diveT < .42 ? 1 : Math.exp(-dt * 9); p.v.x *= Math.exp(-dt * 8); p.v.z = p.diveT < .42 ? p.dive * p.diveV : p.v.z * k; if (p.diveT > .95) { p.diveT = -1; p.dive = 0; } }
     else {
-      const spr = w.sprint && p.stam > .02 && !p.gk; p.stam = clamp(p.stam + (spr && il > .3 ? -dt / ((this.human(p) ? 5 : 7) * (1 + p.k[KO.A] * .12)) : dt / 4), 0, 1);
-      let top = (spr ? 7.9 : 5.5) * f * (1 + p.k[KO.T] * .03) * (own ? .93 + p.k[KO.D] * .022 : 1); if (p.gk) top = w.sprint ? 5.6 : 4; if (p.charge > 0) top *= .84; if (p.kick) top *= .65; if (p.dash > 0) top = 10.3; if (p.poke >= 0) top *= .8; if (p.trick?.k === 'step' && !p.trick.done) top *= .62;
+      const spr = w.sprint && (p.stam > .02 || p.nach > 0) && !p.gk; p.nach -= dt; p.stam = clamp(p.stam + (spr && il > .3 ? -dt / ((this.human(p) ? 5 : 7) * (1 + p.k[KO.A] * .12)) : dt / 4), 0, 1);
+      let top = (spr ? 7.9 : 5.5) * f * (1 + p.k[KO.T] * .03) * (own ? .93 + p.k[KO.D] * .022 : 1) * (p.nach > 0 ? 1.1 : 1); if (p.gk) top = w.sprint ? 5.6 : 4; if (p.charge > 0) top *= .84; if (p.kick) top *= .65; if (p.dash > 0) top = 10.3; if (p.poke >= 0) top *= .8; if (p.trick?.k === 'step' && !p.trick.done) top *= .62;
       const tx = ix * top - p.v.x, tz = iz * top - p.v.z, tl = Math.hypot(tx, tz), acc = (il > .1 ? lerp(38, 23, clamp(p.speed / 8, 0, 1)) : 20) * (p.dash > 0 ? 2.4 : 1) * (WET.on ? .84 : 1) * (1 + p.k[KO.T] * .07), k = Math.min(1, acc * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt, dt * 14);
       if (own && p.gk) p.head += wrap(this.side(p.team) * Math.PI / 2 - p.head) * Math.min(1, dt * 8);
       const face = p.gk && !own || (!own && !this.human(p) && p.speed < (d2(p.p, b.p) < 5 ? 4.2 : 3)); let h = p.head; if (face) h = Math.atan2(b.p.x - p.p.x, b.p.z - p.p.z); else if (p.speed > .5 && !(p.gk && own)) h = Math.atan2(p.v.x, p.v.z); if (p.kick && p.kick.dir !== null) { const d = wrap(p.kick.dir - p.head); h = p.head + Math.sign(d) * Math.max(0, Math.abs(d) - .5); } /* seitliche Bälle gehen mit der Innenseite, ohne ganze Drehung */ if (p.poke < 0 && p.stun <= 0) p.head += wrap(h - p.head) * Math.min(1, dt * (face ? 8 : 15));
@@ -366,7 +368,7 @@ export class Match {
     const b = this.ball, o = this.owner; if (b.in) { this.owner = null; return; }
     if (o) {
       o.ownT += dt; const rx = b.p.x - o.p.x, rz = b.p.z - o.p.z, dist = Math.hypot(rx, rz);
-      if (o.gk) { const a = Math.exp(-dt * 20), fx = Math.sin(o.head), fz = Math.cos(o.head); b.p.x = lerp(o.p.x + fx * .3, b.p.x, a); b.p.z = lerp(o.p.z + fz * .3, b.p.z, a); b.p.y = lerp(o.diveT >= 0 ? .4 : 1.02, b.p.y, a); b.v.set(0, 0, 0); return; }
+      if (o.gk) { const a = Math.exp(-dt * 20), fx = Math.sin(o.head), fz = Math.cos(o.head), H = o.diveT >= 0 && o.diveT < .8 ? hecht(o.diveT, o.diveY) : null; b.p.x = lerp(o.p.x + fx * (H ? .2 : .3), b.p.x, a); b.p.z = lerp(o.p.z + (H ? o.dive * H.handX : fz * .3), b.p.z, a); b.p.y = lerp(H ? Math.max(BALL_R, H.handY) : 1.02, b.p.y, a); b.v.set(0, 0, 0); return; }
       if (dist > 2 || o.stun > 0 || b.p.y > (o.ownT < .45 ? 1.75 : 1.2)) { this.owner = null; o.free = Math.max(o.free, .15); return; }
       const il = Math.hypot(o.want.x, o.want.z), sp = o.speed; if (o.kick) { const a = 1 - Math.exp(-dt * 22); b.p.x = lerp(b.p.x, o.p.x + Math.sin(o.head) * .5, a); b.p.z = lerp(b.p.z, o.p.z + Math.cos(o.head) * .5, a); b.v.x = o.v.x; b.v.z = o.v.z; return; }
       const dirA = il > .15 ? Math.atan2(o.want.x, o.want.z) : o.head, fast = clamp((sp - 5) / 3, 0, 1); if (!o.had) { o.had = true; o.leadA = Math.atan2(rx, rz); o.touch = .5; }
