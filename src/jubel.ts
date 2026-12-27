@@ -7,7 +7,7 @@ import type { Kid } from './kid';
 export type Drei = [number, number, number];
 /** Haltung in Modellkoordinaten; h = Ziel der Hände (y oben, z vorn), bewegt sich mit der Brust, bei welt = 1 fest im Raum; seit = Gewicht auf ein Bein, tief = in die Knie, knie = kniet, luft = Füße vom Boden; zieh = Federkraft der Hände */
 export interface Haltung { h: Record<-1 | 1, Drei>; welt: Record<-1 | 1, number>; neig: number; roll: number; dreh: number; nick: number; blick: number; tief: number; seit: number; knie: number; luft: number; zieh: number }
-export type Art = 'freude' | 'renn' | 'faust' | 'schrei' | 'klatschen' | 'winken' | 'flieger' | 'breit' | 'zeig' | 'kopf' | 'warum' | 'huefte' | 'haengt';
+export type Art = 'freude' | 'renn' | 'faust' | 'schrei' | 'klatschen' | 'winken' | 'flieger' | 'breit' | 'zeig' | 'kopf' | 'warum' | 'huefte' | 'haengt' | 'stuetz' | 'knien' | 'abwinken';
 const { lerp, clamp, smoothstep: ss } = THREE.MathUtils, PI = Math.PI, sin = Math.sin, cos = Math.cos, wrap = (a: number) => Math.atan2(sin(a), cos(a));
 export function haltung(a: Art, t: number, n = 0): Haltung {
   const w = sin(t * 2.9 + n * 1.9), H: Haltung = { h: { [-1]: [-.2, .7, .1], 1: [.2, .7, .1] }, welt: { [-1]: 0, 1: 0 }, neig: 0, roll: w * .05, dreh: 0, nick: 0, blick: 0, tief: .02, seit: w * .035, knie: 0, luft: 0, zieh: 13 }, s: -1 | 1 = n % 2 ? -1 : 1;
@@ -21,10 +21,13 @@ export function haltung(a: Art, t: number, n = 0): Haltung {
   else if (a === 'flieger') { const q = sin(t * 3.3) * .24; L(-.5, 1.03, -.04); R(.5, 1.03, -.04); H.roll = q; H.neig = .16; H.nick = -.12; H.tief = .04; H.dreh = q * .4; }
   else if (a === 'breit') { L(-.44, 1.16, .2); R(.44, 1.16, .2); H.neig = .04; H.nick = -.1; H.tief = .03; }
   else if (a === 'zeig') { S(s, .2, 1.52, .08); S(-s as 1, -.04, 1.06, .17); H.neig = -.14; H.nick = -.32; H.seit = s * .05; H.roll = s * .06; }
-  else if (a === 'kopf') { L(-.15, 1.42, -.02); R(.15, 1.42, -.02); H.neig = .1; H.nick = .22; H.blick = sin(t * 2.4 + n) * .3; H.zieh = 9; }
+  else if (a === 'kopf') { L(-.15, 1.42, -.02); R(.15, 1.42, -.02); H.neig = .1; H.nick = .22; H.blick = sin(t * 2.4 + n) * .24; H.zieh = 9; }
   else if (a === 'warum') { const u = sin(t * 3.2 + n); L(-.36, .92 + u * .06, .24); R(.36, .92 + u * .06, .24); H.nick = -.06; H.blick = u * .35; H.neig = .06; H.zieh = 9; }
   else if (a === 'huefte') { L(-.23, .8, .02); R(.23, .8, .02); H.nick = .34; H.neig = .12; H.zieh = 7; H.seit = (n % 2 ? -1 : 1) * .05; }
-  else { const u = sin(t * 5) * .03; L(-.19, .62, .06 + u); R(.19, .62, .06 - u); H.nick = .42; H.neig = .2; H.zieh = 6; }
+  else if (a === 'stuetz') { L(-.17, .5, .17); R(.17, .5, .17); H.welt = { [-1]: 1, 1: 1 }; H.neig = .72 + sin(t * 3.4) * .03; H.nick = .1; H.tief = .1; H.zieh = 9; H.blick = sin(t * 1.9 + n) * .12; H.seit = 0; }
+  else if (a === 'knien') { L(-.17, .4, .16); R(.17, .4, .16); H.welt = { [-1]: 1, 1: 1 }; H.knie = 1; H.neig = .34 + sin(t * 3.4) * .03; H.nick = .42; H.zieh = 9; H.seit = 0; }
+  else if (a === 'abwinken') { const u = (t * .95 + n * .13) % 1, z = ss(u, .2, .5); S(s, lerp(.2, .36, z), lerp(1.28, .66, z), lerp(.2, .12, z)); S(-s as 1, .2, .64, .05); H.dreh = s * lerp(-.18, .3, z); H.neig = .06 + z * .1; H.nick = .12; H.blick = -s * .3; H.zieh = 15; }
+  else { L(-.19, .62, .06); R(.19, .62, .06); H.nick = .42; H.neig = .2; H.zieh = 6; }
   return H;
 }
 /** Reihum, für die Siegerehrung */
@@ -32,6 +35,7 @@ export const reihum = (t: number, n: number): Art => (['freude', 'klatschen', 'f
 const mische = (a: Drei, b: Drei, w: number): Drei => [lerp(a[0], b[0], w), lerp(a[1], b[1], w), lerp(a[2], b[2], w)], NUM = ['neig', 'roll', 'dreh', 'nick', 'blick', 'tief', 'seit', 'knie', 'luft'] as const;
 const blende = (a: Haltung, b: Haltung, w: number): Haltung => { const o = { ...a, h: { ...a.h }, welt: { ...a.welt } }; for (const k of NUM) o[k] = lerp(a[k], b[k], w); for (const s of [-1, 1] as const) { o.h[s] = mische(a.h[s], b.h[s], w); o.welt[s] = lerp(a.welt[s], b.welt[s], w); } o.zieh = lerp(a.zieh, b.zieh, w); return o; };
 type Treffen = 'sprung' | 'rutschen' | 'abklatschen' | 'faust'; const ARTEN: Treffen[] = ['sprung', 'rutschen', 'abklatschen', 'faust'];
+interface Verlierer { r: Rolle; /** 0 sinkt zusammen, 1 tröstet, 2 winkt ab, 3 Torwart, 4 geht allein */ i: number; x: number; z: number; /** geglättete Laufrichtung */ rx: number; rz: number; head: number; um: number; s: number; da: boolean; los: number }
 interface Rolle { p: Player; k: Kid; nr: number }
 /** Zwei Kinder treffen sich: t < 0 = noch unterwegs, sonst Sekunden seit der Begegnung */
 interface Paar { t: number; w: number; d: number; x: number; z: number; alt: number }
@@ -47,14 +51,14 @@ export class Jubel {
     this.H.clear(); this.patsch = 0; this.t += dt; const d = m.mode;
     if (d !== 'net' && d !== 'banner' && d !== 'end') { if (this.war) { this.war = ''; for (const p of m.pl) p.fest = null; } if (d === 'pen') this.elfer(m); return; }
     const team = d === 'end' ? m.final[0] >= m.final[1] ? 0 : 1 : m.scorer; if (!this.war || d === 'end' && this.war !== 'end') this.los(m, team, d === 'end'); this.war = d; this.arm += dt;
-    if (d === 'end') this.sieg(dt); else this.tor(dt); this.verlierer(m, team, d === 'end');
+    if (d === 'end') this.sieg(dt); else this.tor(dt); this.verlierer(dt);
     const [S, A] = this.R, L = this.ring < 0 || d === 'end' ? null : this.R.slice(0, 3), mid = (k: 'x' | 'z') => L ? L.reduce((q, r) => q + r.p.p[k], 0) / L.length : lerp(S.p.p[k], A.p.p[k], .35); this.blick.lerp(d === 'end' && this.ring >= 0 ? this.rc : new THREE.Vector3(mid('x'), 0, mid('z')), 1 - Math.exp(-dt * 4));
   }
   private los(m: Match, team: number, ende: boolean) {
     const b = m.ball.p, L = m.pl.filter(p => p.team === team), feld = L.filter(p => !p.gk), S = m.shooter?.team === team && !m.shooter.gk ? m.shooter : [...feld].sort((a, c) => a.p.distanceTo(b) - c.p.distanceTo(b))[0], A = feld.filter(p => p !== S).sort((a, c) => a.p.distanceTo(S.p) - c.p.distanceTo(S.p));
     if (ende) m.owner = m.target = null; this.R = [S, ...A, L.find(p => p.gk)!].map((p, nr) => ({ p, k: this.kids[p.id], nr })); this.treffen = ARTEN[this.folge++ % 4]; if (this.treffen === 'rutschen' && PITCH.boden === 'pflaster') this.treffen = ARTEN[this.folge++ % 4]; // auf Pflaster rutscht man nicht auf den Knien
     const s = Math.sign(S.p.x) || 1; this.mitte.set(ende ? clamp(S.p.x * .5, -5, 5) : clamp(S.p.x - s * 3, 4 - PITCH.x, PITCH.x - 4), 0, ende ? clamp(S.p.z * .4, -1.5, 1.5) : clamp(S.p.z + (S.p.z > 1.5 ? -2.4 : S.p.z < -2.5 ? 2 : 2.6), 3.2 - PITCH.z, PITCH.z - 3.4));
-    this.P = [0, 1].map(() => ({ t: -1, w: 0, d: 1, x: 0, z: 0, alt: -1 })); this.kn = this.ring = this.sp = -1; this.arm = this.dir = 0; this.blick.copy(S.p); for (const p of m.pl) p.fest = null;
+    this.P = [0, 1].map(() => ({ t: -1, w: 0, d: 1, x: 0, z: 0, alt: -1 })); this.kn = this.ring = this.sp = -1; this.arm = this.dir = 0; this.blick.copy(S.p); for (const p of m.pl) p.fest = null; this.traurig(m, team);
   }
   private geh(r: Rolle, x: number, z: number, head: number, v = 4, zug = 5, fix = false) { const X = PITCH.x - .6, Z = PITCH.z - .4; r.p.fest = { x: clamp(x, -X, X), z: clamp(z, -Z, Z), head, v, zug, fix }; }
   /** auf jemanden zulaufen, kurz vor ihm stehen bleiben */
@@ -126,10 +130,32 @@ export class Jubel {
   /** fester Punkt für den, der auffängt */
   private anker(c: Paar, r: Rolle) { if (c.alt < 0 || this.dir === 0) { this.dir = 1; this.ax = r.p.p.x; this.az = r.p.p.z; } return { x: this.ax, z: this.az }; }
   private pl = [0, 1, 2, 3]; private ax = 0; private az = 0;
-  /** die anderen: Hände an den Kopf, Achselzucken, dann mit hängendem Kopf zurücktrotten */
-  private verlierer(m: Match, team: number, ende: boolean) {
-    for (const p of m.pl) { if (p.team === team) continue; const a = this.arm - (p.id % 4) * .12, n = p.id, r = { p, k: this.kids[p.id], nr: n }, warte = 1.1 + (n % 4) * .35; this.H.set(p.id, haltung(p.gk ? a < 1.2 ? 'warum' : 'haengt' : a < warte ? (['kopf', 'warum', 'kopf', 'haengt'] as const)[n % 4] : n % 3 ? 'haengt' : 'huefte', this.t, n));
-      if (p.gk || a < warte || ende && a > 5) { this.geh(r, p.p.x, p.p.z, p.head, 0); continue; } let x = p.home[0] * .8, z = p.home[1]; const dx = p.p.x - this.blick.x, dz = p.p.z - this.blick.z, d = Math.hypot(dx, dz) || 1; if (d < 3.6 || dz > 0 && Math.abs(dx) < 2.4) { x = p.p.x + (Math.sign(dx) || 1) * 3; z = p.p.z + (d < 2 ? Math.sign(dz) * 2 : 0); } this.geh(r, x, z, Math.atan2(x - p.p.x, z - p.p.z), 1.25, 2); }
+  /** die anderen: einer sinkt zusammen, ein zweiter kommt und legt ihm den Arm um, der dritte winkt ab; dann trotten sie heim. Jeder behält Ziel und Laufrichtung (V), nichts wird je Bild neu entschieden */
+  private V: Verlierer[] = [];
+  private traurig(m: Match, team: number) {
+    const b = m.ball.p, L = m.pl.filter(p => p.team !== team), feld = L.filter(p => !p.gk).sort((a, c) => a.p.distanceTo(b) - c.p.distanceTo(b)), [A, ...rest] = feld; rest.sort((a, c) => a.p.distanceTo(A.p) - c.p.distanceTo(A.p));
+    this.V = [A, ...rest, L.find(p => p.gk)!].map((p, i) => ({ r: { p, k: this.kids[p.id], nr: p.id }, i, x: p.home[0] * .8, z: p.home[1], rx: sin(p.head) * .3, rz: cos(p.head) * .3, head: p.head, um: 0, s: 1, da: false, los: 0 })); const [a, c] = this.V; if (a.r.p.p.distanceTo(c.r.p.p) > 7.5) c.i = 4; c.s = this.bei(a.r, c.r.p.p.x, 0, c.r.p.p.z)[0] < 0 ? -1 : 1;
+  }
+  private steh(v: Verlierer) { this.geh(v.r, v.r.p.p.x, v.r.p.p.z, v.head, 0); }
+  /** gemächlich zum Ziel, in weichem Bogen um die Jubelnden */
+  private trott(v: Verlierer, dt: number, tempo: number) {
+    const p = v.r.p, dx = v.x - p.p.x, dz = v.z - p.p.z, d = Math.hypot(dx, dz) || 1, gx = p.p.x - this.blick.x, gz = p.p.z - this.blick.z, g = Math.hypot(gx, gz) || 1; if (v.da) return this.geh(v.r, v.x, v.z, v.head, .6, 1.2);
+    if (d < .5 || g < 4 && Math.hypot(v.x - this.blick.x, v.z - this.blick.z) < 3 && v.los > 1) { v.da = true; v.x = p.p.x + v.rx * .3; v.z = p.p.z + v.rz * .3; v.head = Math.atan2(v.rx, v.rz); return; } // da, oder der Platz ist belegt: stehen bleiben
+    if (!v.los) v.um = dx * gz - dz * gx > 0 ? 1 : -1; v.los += dt; const n = 1 - ss(g, 2.2, 4.4), e = 1 - Math.exp(-dt * 2.4); let x = dx / d + (gx / g * 1.1 + gz / g * v.um * .9) * n, z = dz / d + (gz / g * 1.1 - gx / g * v.um * .9) * n; const l = Math.max(1, Math.hypot(x, z)); x /= l; z /= l;
+    v.rx = lerp(v.rx, x, e); v.rz = lerp(v.rz, z, e); const q = Math.hypot(v.rx, v.rz); if (q > .3) v.head = Math.atan2(v.rx, v.rz); this.geh(v.r, p.p.x + v.rx * 1.6, p.p.z + v.rz * 1.6, v.head, tempo * Math.min(1, q) * ss(v.los, -.3, .8), 3);
+  }
+  private verlierer(dt: number) {
+    const t = this.t * .6, [A, C] = this.V, weich = PITCH.boden !== 'pflaster', H = new Map<Verlierer, Haltung>(), trost = C.i === 1, dAC = Math.hypot(A.r.p.p.x - C.r.p.p.x, A.r.p.p.z - C.r.p.p.z), heim = this.arm > (trost ? dAC < .8 ? 3.1 : 3.9 : 2.7);
+    for (const v of this.V) { const a = this.arm - (v.r.nr % 4) * .09, n = v.r.nr; let art: Art;
+      if (v.i === 0) { art = a < .3 ? 'warum' : 'haengt'; if (heim) this.trott(v, dt, 1.15); else this.steh(v); }
+      else if (v.i === 1) { art = a < 1.15 ? 'kopf' : 'haengt'; // zum anderen hin und an seiner Seite mit zurück
+        if (a < 1) this.steh(v); else { const h = A.head, x = A.r.p.p.x + cos(h) * v.s * .5, z = A.r.p.p.z - sin(h) * v.s * .5, d = Math.hypot(x - v.r.p.p.x, z - v.r.p.p.z); this.geh(v.r, x, z, d > .8 ? Math.atan2(x - v.r.p.p.x, z - v.r.p.p.z) : h, 2.7, 2.6); } }
+      else if (v.i === 2) { art = a < .25 ? 'warum' : a < 1.2 ? 'abwinken' : a < 2 || v.da ? 'huefte' : 'haengt'; if (a < 1.7) this.steh(v); else this.trott(v, dt, 1.3); }
+      else if (v.i === 4) { art = a < 1.3 ? 'kopf' : v.da ? 'huefte' : 'haengt'; if (a < 1.5) this.steh(v); else this.trott(v, dt, 1.2); }
+      else { art = a < 2.6 ? 'stuetz' : a < 4 ? 'warum' : 'huefte'; this.steh(v); }
+      let h = haltung(art, t, n); if (v.i === 0) h = blende(h, haltung(weich ? 'knien' : 'stuetz', t, n), ss(a, .3, .85) * (1 - ss(a, 2.1, 2.95))); const s = ss(v.r.p.speed, .2, 1.1); h.roll *= .5; h.seit *= 1 - s; if (art === 'haengt') { const u = cos(v.r.k.phase * PI * 2) * .1 * s; h.h[1][2] += u; h.h[-1][2] -= u; } H.set(v, h); }
+    if (trost) { const w = ss(this.arm, 1.6, 2.1) * (1 - ss(dAC, .6, .95)), q = H.get(C)!, kn = A.r.k.pose?.knie ?? 0; this.um(C.r, A.r, -C.s as 1, lerp(1.13, .86, kn), w, q, .7); q.neig = lerp(q.neig, .12 + .3 * kn, w); q.blick = lerp(q.blick, -C.s * .35, w); q.nick = lerp(q.nick, .22, w); const h = H.get(A)!; h.nick = lerp(h.nick, .28, w * .8); }
+    this.V.forEach(v => this.H.set(v.r.p.id, H.get(v)!));
   }
   private elfer(m: Match) { const P = m.pen!; if (P.phase !== 'fertig' || P.t < .2) return; const team = P.ok ? P.team : 1 - P.team; for (const p of m.pl) { if (p.diveT >= 0) continue; const dran = p === P.shooter || p === P.keeper; this.H.set(p.id, p.team === team ? haltung(dran ? P.t < .75 ? 'schrei' : 'faust' : p.id % 2 ? 'freude' : 'klatschen', this.t, p.id) : haltung(dran ? 'kopf' : p.id % 2 ? 'haengt' : 'kopf', this.t, p.id)); } }
 }
