@@ -7,3 +7,6 @@ K=Image.new('RGB',(672,672))
 for i in range(36):
     im=Image.open(f'shots/lk{i//4}.png').convert('RGB'); K.paste(im.crop((i%4*300,0,i%4*300+300,300)).resize((112,112),Image.LANCZOS),(i%6*112,i//6*112))
 K.save('bilder/liga.webp',quality=78,method=6)
+K=Image.new('RGB',(560,448))
+for i in range(20): K.paste(Image.open(f'shots/kd{i//4}.png').convert('RGB').crop((i%4*300,0,i%4*300+300,300)).resize((112,112),Image.LANCZOS),(i%5*112,i//5*112))
+K.save('bilder/kader.webp',quality=78,method=6)
