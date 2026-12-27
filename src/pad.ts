@@ -1,8 +1,8 @@
 // Controller lesen und benennen: PlayStation, Xbox und andere. Liefert immer die Standardbelegung (0 unten, 1 rechts, 2 links, 3 oben …)
-export type Marke = 'ps' | 'xbox' | 'pad';
+export type Marke = 'ps' | 'xbox' | 'pad'; /** ein verbundenes Handy (handy.ts): zeigt seine Knöpfe selbst an */ export const istHandy = (g: Gamepad) => g.id === 'Handy-Gamepad';
 export interface Stand { x: number; z: number; rx: number; rz: number; b: boolean[] }
 export const marke = (g: Gamepad): Marke => /054c|dualsense|dualshock|playstation|^wireless controller/i.test(g.id) ? 'ps' : /045e|xbox|xinput/i.test(g.id) ? 'xbox' : 'pad';
-export const padName = (g: Gamepad) => { const k = marke(g); return k === 'xbox' ? 'Xbox-Controller' : k === 'pad' ? 'Gamepad' : /0ce6|0df2|dualsense/i.test(g.id) ? 'PS5-Controller' : 'PlayStation-Controller'; };
+export const padName = (g: Gamepad) => { const k = marke(g); return istHandy(g) ? 'Handy' : k === 'xbox' ? 'Xbox-Controller' : k === 'pad' ? 'Gamepad' : /0ce6|0df2|dualsense/i.test(g.id) ? 'PS5-Controller' : 'PlayStation-Controller'; };
 const an = (g: Gamepad, i: number) => { const b = g.buttons[i]; return !!b && (b.pressed || b.value > .35); };
 /** Ohne Standardbelegung liefern manche Browser die rohen Tasten; hier die zwei üblichen Anordnungen */
 export function stand(g: Gamepad): Stand {

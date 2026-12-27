@@ -7,7 +7,8 @@ import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechse
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { gemerkt, merke, type Spielstand } from './merken';
-import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, marke, naechster, padName, reihe, wort, type Taste } from './pad';
+import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
+import { Funk, type Handy, type Stufe } from './handy';
 import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
@@ -122,7 +123,7 @@ function start() {
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
   // ---------- Karten: Startseite, Neues Spiel, Einstellungen, Hilfe, Pause und Endstand, Turnier, zu zweit
-  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
+  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader', 'handy'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
   function geh(s: Seite) { auf = s; for (const q of SEITEN) $('#' + q).hidden = q !== s; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu'); }
   document.querySelectorAll<HTMLElement>('[data-geh]').forEach(e => e.onclick = () => { unlock(); sfx.click(); const z = e.dataset.geh as Seite | ''; if (z) { davor = auf; $('#vh').hidden = true; geh(z); } else davor === 'main' ? startseite() : geh(davor); });
   const uhr = (t: number) => { const q = Math.ceil(t); return `${q / 60 | 0}:${String(q % 60).padStart(2, '0')}`; };
@@ -352,8 +353,8 @@ function start() {
   function duoUi() {
     geraete(); const d = echte(), g = input.gamepads; document.querySelectorAll<HTMLElement>('[data-art]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.art! === art)));
     text('#dus', art === 1 ? `${mein.name} gegen Orange. Beide Teams sind gleich stark.` : 'Ihr spielt im selben Team gegen Orange.'); $('#dlv').hidden = art === 1;
-    d.forEach((v, i) => { const [n, h] = GER[v[0] === 'g' ? 'g' : v]; const q = g.find(q => 'g' + q.index === v), gl = q ? g.filter(o => padName(o) === padName(q)) : []; text(`#d${i} b`, q ? padName(q) + (gl.length > 1 ? ` ${gl.indexOf(q) + 1}` : '') : n); const S = $(`#d${i} small`); if (q) { const r = reihe(marke(q), ANGRIFF); if (S.innerHTML !== r) S.innerHTML = r; } else S.textContent = h; $(`#d${i}`).style.setProperty('--f', SITZ[i]); });
-    text('#dh', d[0] === 'fl' ? 'Dreht das Handy quer und legt es zwischen euch.' : g.length < 2 ? 'PS5- oder Xbox-Controller verbinden und eine Taste drücken, dann erscheint er hier.' : ''); $('#dh').hidden = !$('#dh').textContent;
+    d.forEach((v, i) => { const [n, h] = GER[v[0] === 'g' ? 'g' : v]; const q = g.find(q => 'g' + q.index === v), gl = q ? g.filter(o => padName(o) === padName(q)) : []; text(`#d${i} b`, q ? padName(q) + (gl.length > 1 ? ` ${gl.indexOf(q) + 1}` : '') : n); const S = $(`#d${i} small`); if (q && istHandy(q)) S.textContent = 'Stick und Knöpfe auf dem Handy'; else if (q) { const r = reihe(marke(q), ANGRIFF); if (S.innerHTML !== r) S.innerHTML = r; } else S.textContent = h; $(`#d${i}`).style.setProperty('--f', SITZ[i]); });
+    text('#dh', d[0] === 'fl' ? 'Dreht das Handy quer und legt es zwischen euch.' : g.length < 2 ? 'Controller verbinden und eine Taste drücken, oder ein Handy als Gamepad nehmen.' : ''); $('#dh').hidden = !$('#dh').textContent;
   }
   const SITZ = ['#f7e84f', '#6fe3ff'];
   $('#duob').onclick = () => { unlock(); sfx.click(); duoUi(); geh('duo'); };
@@ -369,17 +370,38 @@ function start() {
   input.onKamera = () => { if (!menu && !paused && !inReplay) $('#cam').click(); };
   input.onWechsel = k => { const s = m.seats[k]; if (s && !menu && !paused && m.mode === 'play' && !m.att(s.team)) m.swap(true, s); };
 
+  // ---------- Handy als Gamepad: koppeln mit zwei QR-Codes, danach zeigt das Handy immer die passenden Knöpfe
+  const HTEXT: Record<Stufe, string> = { kamera: 'Bitte erlaube die Kamera. Sie liest nur den Code vom Handy, nichts wird gespeichert.', warte: '1. Scanne den Code mit der Kamera vom Handy.\n2. Halte dann das Handy vor diese Kamera.', verbinde: 'Code erkannt, verbinde …', da: 'Verbunden! Das Handy steuert jetzt auch das Menü.', 'keine-kamera': 'Ohne Kamera geht es nicht. Erlaube sie in den Einstellungen vom Browser und versuche es noch einmal.', fehler: 'Das hat nicht geklappt. Sind beide Geräte im selben WLAN? Ein Gäste-WLAN sperrt so etwas oft, dann hilft der Hotspot vom Handy.', alt: 'Das ist ein alter Code. Scanne den Code hier noch einmal mit dem Handy.' };
+  let hStufe: Stufe | '' = '', hDavor: Seite = 'main'; const adresse = () => new URL('pad/', location.origin + location.pathname.replace(/[^/]*$/, '')).href, funk = new Funk($('#hv') as HTMLVideoElement, (s, svg) => { hStufe = s; if (svg) $('#hq').innerHTML = svg; if (s === 'da') sfx.klatschen(3, 1.2); handyUi(); }); input.funk = funk as any;
+  const hName = (h: Handy) => funk.da.length > 1 ? `Handy ${funk.handys.indexOf(h) + 1}` : 'Handy';
+  function handyUi() {
+    const geht = Funk.geht(), da = funk.da, sucht = hStufe === 'warte' || hStufe === 'alt'; $('#hc').hidden = !sucht; $('#hdr').hidden = !sucht; text('#ht', !geht ? 'Das klappt nur auf der eigenen Seite des Spiels. Öffne sie am Tablet in Chrome: lebelauter.github.io/Kids-Kick' : hStufe ? HTEXT[hStufe] : da.length ? 'Du kannst noch ein zweites Handy verbinden und zu zweit spielen.' : 'Das Spiel läuft hier, gesteuert wird mit dem Handy. Beide Geräte müssen im selben WLAN sein.');
+    $('#hda').hidden = !da.length; text('#hda', da.map(h => `${hName(h)} verbunden${h.ms >= 0 ? `, ${Math.max(1, Math.round(h.ms))} ms` : ''}`).join(' · ')); $('#hgo').hidden = !geht || sucht || hStufe === 'kamera' || hStufe === 'verbinde'; text('#hgo', hStufe === 'fehler' || hStufe === 'keine-kamera' ? 'Noch einmal' : da.length ? 'Noch ein Handy' : 'Verbinden'); text('#hz', da.length ? 'Fertig' : 'Zurück'); $('#hz').classList.toggle('big', da.length > 0);
+  }
+  document.querySelectorAll<HTMLElement>('[data-handy]').forEach(e => e.onclick = () => { unlock(); sfx.click(); hDavor = auf; hStufe = ''; handyUi(); geh('handy'); }); $('#hgo').onclick = () => { unlock(); sfx.click(); void wecken(); void funk.start(adresse()); }; $('#hdr').onclick = () => { sfx.click(); void funk.drehen(); };
+  $('#hz').onclick = () => { sfx.click(); funk.stopp(); hStufe = ''; if (hDavor === 'duo') duoUi(); hDavor === 'main' ? startseite() : geh(hDavor); };
+  setInterval(() => { if (auf === 'handy' && !$('#card').hidden) handyUi(); }, 1000);
+  /** Jedem Handy sagen, welche Knöpfe es gerade zeigen soll */
+  function handysZeigen() {
+    for (const h of funk.da) {
+      const k = Math.max(0, input.pulte.findIndex(p => p.dev === 'g' + h.index)), s = seite(), l = inReplay && !paused ? 'rep' : s ? 'menu' : m.mode === 'pen' && !menu ? m.pen && !m.pen.mine ? 'halt' : 'elf' : m.mode === 'end' ? 'halt' : lage(m.seats[k]);
+      const w: Record<string, [string, string, number]> = {}; if (l === 'menu') { w.shoot = ['OK', '', 0]; w.pass = ['ZURÜCK', '', 1]; if (s?.id === 'umk') w.chip = ['NÄCHSTES', 'Kind', 5]; } else if (l === 'rep') w.shoot = ['WEITER', '', 0]; else if (l !== 'halt') for (const [b, q] of Object.entries(LAB[l]) as [Btn, [string, string?]][]) w[b] = [q[0], q[1] ?? '', TASTE[b]];
+      h.zeige({ l, w, n: hName(h), f: zwei ? SITZ[k] : '#ffc931', hot: l === 'ball' && !!chance(m.seats[k]) });
+    }
+  }
+  const TASTE: Record<Btn, number> = { pass: 0, shoot: 1, chip: 2, thru: 3, trick: 5, high: 6, dash: 7 };
+
   // ---------- Controller: Menüs, Tastenhilfe, Vibration
   const seite = () => !$('#umk').hidden ? $('#umk') : !$('#card').hidden ? $('#card') : document.body.classList.contains('sieg') ? $('#sieg') : null;
   const sichtbar = (e: Element | null): e is HTMLElement => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const start0 = (s: HTMLElement) => ['#ut [aria-pressed=true]', '#dug', '#cupgo', '#ligago', '#kpool button', '#vz', '#orte [aria-pressed=true]', '#go', '#noch', '#weiter', '#cupf', '#ligaf', '#neub', '#new', '#ein .fertig', '#hil .fertig', '#nochmal'].map(q => s.querySelector(q)).find(sichtbar);
+  const start0 = (s: HTMLElement) => ['#ut [aria-pressed=true]', '#dug', '#cupgo', '#hz', '#ligago', '#kpool button', '#vz', '#orte [aria-pressed=true]', '#go', '#noch', '#weiter', '#cupf', '#ligaf', '#neub', '#new', '#ein .fertig', '#hil .fertig', '#nochmal'].map(q => s.querySelector(q)).find(sichtbar);
   const zeige = (e?: HTMLElement | null) => { e?.focus({ preventScroll: true }); e?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   let navT = 9, navS = 'karte'; function navTick(dt = 0) { const s = seite(), wo = inReplay ? 'rep' : s ? 'karte' : ''; navT += dt; if (wo !== navS) { navS = wo; navT = 0; } if (!input.mitPad) return; const a = document.activeElement; if (s && !(s.contains(a) && sichtbar(a))) { const e = start0(s); auf === 'hil' && s.id === 'card' ? e?.focus({ preventScroll: true }) : zeige(e); } else if (!s && a instanceof HTMLElement && a !== document.body) a.blur(); }
   input.onNav = (a: Nav) => {
     const drin = a === 'ok' || a === 'zurück'; if (inReplay && !paused) { if (drin && navT > .6) skip(); return drin; } const s = seite(); if (!s) return false; navTick(); if (drin && !paused && navT < .6) return true; // wer beim Abpfiff noch Tasten drückt, soll nichts auslösen
     const jetzt = document.activeElement as HTMLElement;
     if (a === 'ok') { if (jetzt.matches('button')) jetzt.click(); }
-    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#kz', '#ligaz', '#ortz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
+    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#kz', '#ligaz', '#ortz', '#hz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
     else if (a === 'vor' || a === 'davor') { if (s.id === 'umk') { const t = [...document.querySelectorAll<HTMLElement>('#ut button')], i = (ed + 1 + (a === 'vor' ? 1 : 4)) % 5; t[i].click(); zeige(t[i]); } }
     else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } else if (z) (s.id === 'umk' ? $('#uf') : s).scrollBy({ top: z * 160, behavior: 'smooth' }); }
     return true;
@@ -528,7 +550,7 @@ function start() {
   const ib = new V3(), ip = new V3(), ax = new V3(), dq = new THREE.Quaternion(), M = new THREE.Matrix4(), sc = new V3(), eq = new THREE.Quaternion(), ee = new THREE.Euler(); const STEP = 1 / 120; let acc = 0, last = performance.now(), frame = 0;
   function tick(now: number, forced = 0) {
     const raw = forced || Math.min(.1, (now - last) / 1000); last = now; const dt = Math.min(raw, .05); frame++;
-    navTick(dt); input.poll(dt); navTick(); if (!paused) { clock += dt * 1000; if (!menu && (merkT += dt) > 4) { merkT = 0; sichern(); } } actions(clock);
+    navTick(dt); input.poll(dt); navTick(); handysZeigen(); if (!paused) { clock += dt * 1000; if (!menu && (merkT += dt) > 4) { merkT = 0; sichern(); } } actions(clock);
     const net = m.mode === 'net' && !menu, P = m.mode === 'pen' ? m.pen! : null, want = P ? P.phase === 'flug' ? P.guard ? .38 : P.duell ? .5 : .7 : P.phase === 'fertig' && P.t < .22 ? .5 : 1 : net ? (m.modeT < .16 ? .55 : m.modeT < 1 ? .2 : .45) : bullet > 0 ? .3 : 1; bullet -= dt; warp = lerp(warp, want, 1 - Math.exp(-dt * 14)); const gdt = paused ? 0 : dt * warp;
     acc += gdt; if (inReplay || ed > -2) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused && ed === -2) m.flow(dt); events(); raunen(); if (nachher) { if (m.mode !== 'end' || menu) nachher = null; else if ((schluss -= dt) <= 0) { const f = nachher; nachher = null; f(); } } if (m.mode === 'replay' && !inReplay) startReplay();
     if (m.mode !== 'banner') { if ($('#goal').className) $('#goal').className = ''; }
@@ -582,7 +604,7 @@ function start() {
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite();
-  (window as any).__g = { get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { funk, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

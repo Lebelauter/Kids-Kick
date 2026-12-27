@@ -1,5 +1,5 @@
 // Schwebender Joystick, Knöpfe, Tastatur und Gamepads. Zwei Pulte: allein landet alles auf dem ersten, zu zweit bekommt jedes sein Gerät.
-import type { Btn } from './match'; import { marke, stand, type Marke, type Stand } from './pad'; const ALL: Btn[] = ['shoot', 'high', 'pass', 'thru', 'chip', 'dash', 'trick'];
+import type { Btn } from './match'; import { istHandy, marke, stand, type Marke, type Stand } from './pad'; const ALL: Btn[] = ['shoot', 'high', 'pass', 'thru', 'chip', 'dash', 'trick'];
 /** alles = jedes Gerät; tast = ganze Tastatur, kl/kr = linke/rechte Hälfte; touch = ganzes Bild, fl/fr = Bildhälfte; g0… = Gamepad */
 export type Dev = 'alles' | 'aus' | 'tast' | 'kl' | 'kr' | 'touch' | 'fl' | 'fr' | `g${number}`;
 const TASTEN: Record<'tast' | 'kl' | 'kr', Record<string, Btn>> = {
@@ -18,7 +18,7 @@ export class Pult {
   leer() { for (const b of ALL) this.set(b, false); this.pressed.length = this.released.length = 0; this.x = this.z = 0; this.weit = false; }
 }
 /** Ein Daumen auf einer Fläche: der Stick springt dorthin, wo er aufsetzt */
-class Daumen {
+export class Daumen {
   x = 0; z = 0; /** deutlich über den Rand gezogen = Sprint */ weit = false; private id = -1; private ox = 0; private oy = 0;
   constructor(private stick: HTMLElement, private knob: HTMLElement, zone: HTMLElement, first: () => void) {
     const R = () => stick.offsetWidth * .36;
@@ -36,6 +36,7 @@ export class Input {
   /** Menü per Controller; wahr = verbraucht, dann zählt der Druck nicht im Spiel */
   onNav = (_a: Nav) => false; onQuelle = (_pad: boolean) => {}; mitPad = false; letztes = 0; private rep = { d: '', t: 0 }; private sig: Record<number, string> = {};
   private keys = new Set<string>(); private pad: Record<string, boolean> = {}; private haupt: Daumen; private halb: Daumen[];
+  /** Handys als Gamepads, vom Spiel gefüllt */ funk: { handys: Gamepad[]; tick(): void } | null = null;
   /** gleich nach einem Tastendruck wahr: es gibt eine Tastatur */
   tastatur = false;
   constructor(stick: HTMLElement, knob: HTMLElement, zone: HTMLElement, public onFirst: () => void) {
@@ -63,9 +64,9 @@ export class Input {
   geraet(p: Pult) { return p.dev === 'alles' ? this.gamepads : p.dev[0] === 'g' ? this.gamepads.filter(g => 'g' + g.index === p.dev) : []; }
   private pads(p: Pult): Stand[] { return this.geraet(p).map(stand); }
   /** Marke des Controllers an Pult k, sonst null */
-  markeVon(k: number): Marke | null { const p = this.pulte[k], g = this.geraet(p); if (!g.length || p.dev === 'alles' && !this.mitPad) return null; return marke(g.find(q => q.index === this.letztes) ?? g[0]); }
+  markeVon(k: number): Marke | null { const p = this.pulte[k], g = this.geraet(p); if (!g.length || p.dev === 'alles' && !this.mitPad) return null; const q = g.find(q => q.index === this.letztes) ?? g[0]; return istHandy(q) ? null : marke(q); }
   rumpeln(k: number, stark: number, fein: number, ms: number) { const p = this.pulte[k], g = this.geraet(p), l = p.dev === 'alles' ? this.mitPad ? g.filter(q => q.index === this.letztes) : [] : g; for (const q of l) try { void (q.vibrationActuator as any)?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: stark, weakMagnitude: fein })?.catch?.(() => {}); } catch {} }
-  get gamepads(): Gamepad[] { try { return [...navigator.getGamepads?.() ?? []].filter((g): g is Gamepad => !!g?.connected); } catch { return []; } }
+  get gamepads(): Gamepad[] { const h = this.funk?.handys.filter(g => g.connected) ?? []; try { return [...[...navigator.getGamepads?.() ?? []].filter((g): g is Gamepad => !!g?.connected), ...h]; } catch { return h; } }
   private passt(p: Pult, d: Dev) { return p.dev === d || p.dev === 'alles' && (d === 'touch' || d === 'tast'); }
   private an(d: Dev, b: Btn, v: boolean) { for (const p of this.pulte) if (this.passt(p, d)) p.set(b, v); }
   set(b: Btn, v: boolean) { this.an('touch', b, v); }
@@ -73,6 +74,7 @@ export class Input {
   get x() { return this.pulte[0].x; } get z() { return this.pulte[0].z; } get held() { return this.pulte[0].held; }
   get jx() { return this.haupt.x; } set jx(v) { this.haupt.x = v; } get jz() { return this.haupt.z; } set jz(v) { this.haupt.z = v; }
   poll(dt = 1 / 60) {
+    this.funk?.tick();
     const gs = this.gamepads, st = gs.map(stand), eins = (k: string, v: boolean) => { const neu = v && !this.pad[k]; this.pad[k] = v; return neu; };
     st.forEach((s, i) => { const n = gs[i].index, sig = s.b.map(Number).join('') + (Math.hypot(s.x, s.z) > .5 ? '1' : '0'), alt = this.sig[n] ?? ''; this.sig[n] = sig; if (sig !== alt && [...sig].some((c, k) => c === '1' && alt[k] !== '1')) { this.letztes = n; this.quelle(true); } }); // nur neue Drücke zählen: ein klemmender Knopf soll die Finger-Knöpfe nicht verstecken
     if (eins('start', st.some(s => s.b[9]))) this.onStart(); if (eins('kamera', st.some(s => s.b[8]))) this.onKamera();
@@ -82,7 +84,7 @@ export class Input {
     this.pulte.forEach((p, i) => {
       const d = p.dev, all = d === 'alles'; let x = 0, z = 0; const lauf = (h: 'kl' | 'kr') => { const [r, l, u, o] = LAUF[h].map(c => +this.keys.has(c)); x += r - l; z += u - o; };
       if (all || d === 'tast' || d === 'kl') lauf('kl'); if (all || d === 'tast' || d === 'kr') lauf('kr');
-      const f = all || d === 'touch' ? this.haupt : d === 'fl' ? this.halb[0] : d === 'fr' ? this.halb[1] : null; if (f) { x += f.x; z += f.z; } p.weit = !!f?.weit;
+      const f = all || d === 'touch' ? this.haupt : d === 'fl' ? this.halb[0] : d === 'fr' ? this.halb[1] : null; if (f) { x += f.x; z += f.z; } p.weit = !!f?.weit || this.geraet(p).some(g => (g as any).weit);
       const q = this.pads(p); { // auch ohne Controller: gezogenes Kabel lässt gehaltene Tasten los
         for (const s of q) { x += s.x; z += s.z; } for (const [b, k] of PADS) { const v = q.some(s => s.b[k]), n = i + b; if (v !== !!this.pad[n]) { this.pad[n] = v; p.set(b, v); } }
         const r = q.some(s => Math.hypot(s.rx, s.rz) > .7); if (eins(i + 'r', r)) { p.set('trick', true); p.set('trick', false); } if (eins(i + 'l', q.some(s => s.b[4]))) this.onWechsel(i); // rechter Stick = Trick, L1 = Kind wechseln
