@@ -14,6 +14,7 @@ Die Dateien sind zugeschnitten, gefiltert und zum Teil übereinandergelegt. `nam
 | `applaus` | freesound.org 417554 (Wakerone), 752709 (Nox_Sound), 529694 (johntrap) |
 | `schade` | freesound.org 675107 (craigsmith), 627218 (golovlev.sound) |
 | `menge` | freesound.org 852097 (ElevatorFan2020), 500977 (nervousneal) |
+| `abklatschen` | freesound.org 76408 (therabidfrog); „Sound Effects Pack“ (OwlishMedia); „58 Random Sound Effects“ (TokyoGeisha, OpenGameArt) |
 | `ruf` | „Children Voices“ (Yaroslav_Novikov, OpenGameArt) |
 | `lachen` | „Group Giggling“ (Nocturnal_Vanguard, OpenGameArt) |
 | `pfiff`, `fingerpfiff` | „Sound Effects Pack“ (OwlishMedia, OpenGameArt) |

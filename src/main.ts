@@ -4,7 +4,7 @@ import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Rain, umbrella } from './rain';
 import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, kleid, tragen, holen, ligaName, KADER, VEREIN, KANN, type Kind, type Mein, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
-import { Kid, Look } from './kid'; import { Publikum } from './fans';
+import { Kid, Look } from './kid'; import { Publikum } from './fans'; import { Jubel, haltung, reihum } from './jubel';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { gemerkt, merke, type Spielstand } from './merken';
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, TOR, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
@@ -251,9 +251,10 @@ function start() {
     $('#goal').className = ''; $('#toast').className = ''; document.body.classList.add('sieg'); text('#sieg h1', titel); text('#siegt', satz); text('#nochmal', knopf); sfx.fanfare(); sfx.goal(true); buzz([60, 40, 60, 40, 200]);
   }
   const hL = new V3(), hR = new V3();
+  const ss01 = (x: number) => smoothstep(x, 0, 1);
   function ceremonyTick(dt: number) { // Mannschaft jubelt am Mittelkreis, das vorderste Kind hält den Pokal
     cam.near = .3; const o = cere; cere += dt; if (Math.floor(o / 5) !== Math.floor(cere / 5)) sfx.goal(true);
-    kids.forEach((k, i) => { const me = i < 4, x = [-.95, .95, 0, -1.75][i], z = [-.35, -.35, .25, -.75][i]; k.air = k.slide = k.dive = k.fall = k.hold = k.trick = k.fooled = 0; k.kickT = -1; k.griff = i === 2 ? 1 : 0; if (i === 2) { const h = Math.sin(cere * 9) * .5 + .5; k.griffY = .94 + h * .05; k.griffZ = .29 + h * .03; k.griffW = .215; } k.cheer = lerp(k.cheer, me ? i === 2 ? .3 : 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5)); if (me) k.root.position.set(x, 0, z); else k.root.position.set(-3.6 - (i - 4) * .85, 0, -3.2 - (i % 2) * .5); k.root.rotation.y = me ? Math.sin(cere * .3) * .3 : .5; k.update(dt, 0, 0, 0, 0); });
+    kids.forEach((k, i) => { const me = i < 4, x = [-.95, .95, 0, -1.75][i], z = [-.35, -.35, .25, -.75][i]; k.air = k.slide = k.dive = k.fall = k.hold = k.trick = k.fooled = k.tor = k.fang = k.brust = k.bereit = 0; k.touch = k.kickT = -1; k.griff = i === 2 ? 1 : 0; if (i === 2) { const h = ss01(Math.sin(cere * 1.5) * .9 + .5); k.griffY = .9 + h * .1; k.griffZ = .29 + h * .03; k.griffW = .215; } k.pose = haltung(i === 2 ? 'freude' : reihum(cere, i), cere, i); if (me && i !== 2) k.pose.blick = [.45, -.45, 0, .5][i] * smoothstep(Math.sin(cere * .9 + i), .2, .8); k.cheer = lerp(k.cheer, me ? i === 2 ? .5 : 1 : 0, 1 - Math.exp(-dt * 6)); k.sad = lerp(k.sad, 0, 1 - Math.exp(-dt * 5)); if (me) k.root.position.set(x, 0, z); else k.root.position.set(-3.6 - (i - 4) * .85, 0, -3.2 - (i % 2) * .5); k.root.rotation.y = me ? Math.sin(cere * .3) * .3 : .5; k.update(dt, 0, 0, 0, 0); });
     // Der Pokal hängt an den Händen: beide fassen ihn an den Henkeln, der Stern zeigt nach vorn
     const c = kids[2]; c.root.updateMatrixWorld(true); hL.set(0, -.205, .005).applyMatrix4(c.bones[6].matrixWorld); hR.set(0, -.205, .005).applyMatrix4(c.bones[8].matrixWorld); const gr = .96; trophy.position.lerpVectors(hL, hR, .5); trophy.position.y -= .4 * gr; trophy.rotation.set(0, c.root.rotation.y, Math.atan2(hR.y - hL.y, hL.distanceTo(hR)) * .6); trophy.scale.setScalar(gr);
     if (frame % 2 === 0) for (let i = 0; i < 2; i++) { const q = parts[pi]; q.p.set((Math.random() - .5) * 6, 3 + Math.random() * 1.6, (Math.random() - .5) * 4); q.v.set((Math.random() - .5) * 1.4, .4, (Math.random() - .5) * 1.4); q.g = 2.6; q.l = 1.15; q.s = 1 + Math.random(); q.r = Math.random() * 6; q.w = (Math.random() - .5) * 14; pm.setColorAt(pi, tmpC.set(['#ffc931', '#2fd0b9', '#ec5a3a', '#fff8dc', '#f277a6'][Math.random() * 5 | 0])); pi = (pi + 1) % PN; } pm.instanceColor!.needsUpdate = true;
@@ -267,7 +268,7 @@ function start() {
   const n0 = new V3(), up = new V3(0, 0, 0);
   const AIRT = { head: 'Kopfball!', volley: 'Volley!', bike: 'Fallrückzieher!' }; let bullet = 0;
   const drall = (p: Player) => p.kick && p.kick.dir !== null ? Math.atan2(Math.sin(p.kick.dir - p.head), Math.cos(p.kick.dir - p.head)) : 0; // Ballrichtung zum Körper
-  const volk = new Publikum();
+  const volk = new Publikum(), jubel = new Jubel(kids);
   function events() {
     for (const e of m.ev.splice(0)) { if (!menu && m.mode !== 'banner') rep.event(m.clock, e); von(e.p ? (e.p.x - focus.x) / 12 : 0); effect(e); von(0); }
   }
@@ -293,10 +294,10 @@ function start() {
       else if (e.t === 'post') { sfx.post(); if (!again) { sfx.ooh(); knapp = m.shotClock; } shake = .16; puff(p, 9, 3, 'star'); if (!again) toast('Alu!'); } else if (e.t === 'net') { sfx.net(); $('#toast').className = ''; puff(p, 26, 4.5, 'star'); }
       else if (e.t === 'tackle') { sfx.tackle(); puff(n0.set(p.x, .1, p.z), 12, 3, 'grass'); shake = .05; } else if (e.t === 'slide') { sfx.slide(); puff(n0.set(p.x, .06, p.z), 16, 3, 'grass'); } else if (e.t === 'dash') { sfx.dash(); puff(n0.set(p.x, .05, p.z), 9, 2.4, 'grass'); }
       else if (e.t === 'save') { sfx.save(); if (!again) sfx.klatschen(3, 1.7); shake = .08; puff(p, 8, 2.5, 'star'); if (!again) { toast('Parade!', e.who?.team ? 'o' : ''); buzz(25); } }
-      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0 || zwei === 1); buzz(m.scorer && zwei !== 1 ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
+      else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0 || zwei === 1); buzz(m.scorer && zwei !== 1 ? 60 : [40, 50, 40, 50, 120]); focus.copy(jubel.mitte); }
       else if (e.t === 'elfer' && e.pow) { sfx.whistle(2); toast('Elfmeterschießen!'); rep.clear(); }
       else if (e.t === 'elfer') { const o = e.who!.team ? 'o' : ''; if (e.ok) { sfx.goal(!e.who!.team || zwei === 1); toast('Tor!', o); buzz(e.who!.team ? 40 : [40, 40, 90]); } else if (!['Parade!', 'Alu!'].includes($('#toast').textContent!) || !$('#toast').className) { sfx.ooh(); toast('Daneben!', o); } }
-      else if (e.t === 'end' && !menu) { sichern(); sfx.whistle(3); sfx.klatschen(5, 4, .3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; schluss = .9; if (cup.on) { nachher = () => { if (cere < 0) cupEnd(a, b); }; return; } if (liga.on) { nachher = () => { if (cere < 0) ligaEnd(a, b); }; return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; nachher = () => card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }
+      else if (e.t === 'end' && !menu) { sichern(); sfx.whistle(3); sfx.klatschen(5, 4, .3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; schluss = 2.8; focus.copy(jubel.mitte); if (cup.on) { nachher = () => { if (cere < 0) cupEnd(a, b); }; return; } if (liga.on) { nachher = () => { if (cere < 0) ligaEnd(a, b); }; return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; nachher = () => card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }
     }
   }
   // ---------- Camcorder
@@ -307,8 +308,8 @@ function start() {
     document.body.classList.add('rep'); $('#lcd').prepend(canvas); resize(); sfx.click();
   }
   function stopReplay() { inReplay = false; document.body.classList.remove('rep'); HOME.prepend(canvas); resize(); for (const g of goals) { g.load(null); g.rebuild(); } focus.set(0, 0, 0); }
-  const skip = () => { if (!inReplay) return; sfx.click(); stopReplay(); rep.clear(); m.resume(); };
-  $('#skip').onclick = skip; $('#kf').onclick = skip; $('#kr').onclick = () => { sfx.click(); rep.again(); endT = -1; }; $('#kp').onclick = () => { sfx.click(); rep.paused = !rep.paused; };
+  const skip = () => { if (m.mode === 'banner' && !menu && !paused) { if (m.modeT > .9) m.modeT = 99; return; } if (!inReplay) return; sfx.click(); stopReplay(); rep.clear(); m.resume(); };
+  canvas.addEventListener('pointerdown', () => { if (m.mode === 'banner') skip(); }); $('#skip').onclick = skip; $('#kf').onclick = skip; $('#kr').onclick = () => { sfx.click(); rep.again(); endT = -1; }; $('#kp').onclick = () => { sfx.click(); rep.paused = !rep.paused; };
   function replayTick(dt: number) {
     const end = rep.update(dt, e => effect(e, true)); if (end) { if (endT < 0) endT = 0; endT += dt; if (endT > .9) { stopReplay(); rep.clear(); m.resume(); return; } }
     rep.camera(cam, dt, look); cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); focus.set(look.x, 0, look.z);
@@ -439,6 +440,8 @@ function start() {
       const s = m.goalSide, w = smoothstep(m.modeT, 0, 1.6), bx = Math.max(PITCH.x + .7, bp.x * s); cam.fov = portrait ? 40 : 30; netX = m.modeT < .05 ? bx : lerp(netX, bx, 1 - Math.exp(-dt * 7));
       cam.position.set(s * (netX + .75), .85 + w * .1, Math.max(bp.z, -.5) + (portrait ? 6 : 5.4) - w * .4); look.set(s * (netX + .1), Math.max(1.25, bp.y * .5 + .75), bp.z);
       if (PITCH.yard) { cam.fov = portrait ? 50 : 36; cam.position.set(s * (PITCH.x + 3.4 - w * .2), 1 + w * .1, bp.z + (portrait ? 4 : 3.6) - w * .3); look.x = s * (netX - .1); look.y = Math.max(1.05, bp.y * .5 + .65); } // hinter der Mauer, schräg ins Netz
+    } else if (!menu && (m.mode === 'banner' || m.mode === 'end')) { // Jubel von nah, ganz langsam herum
+      const t = m.modeT, D = Jubel.abstand(portrait, m.mode === 'end') * lerp(1.12, .92, smoothstep(t, 0, 3)), w = Math.sin(t * .22 - .35) * .3, M = jubel.mitte; cam.fov = portrait ? 36 : 30; look.set(M.x, .92, M.z - .1); cam.position.set(M.x + Math.sin(w) * D, 1.45, M.z + Math.cos(w) * D);
     } else {
       cam.fov = 34; const e = 1 - Math.exp(-dt * 4), k = menu ? 0 : zwei ? .22 : clamp(1.15 - Math.hypot(c.p.x - bp.x, c.p.z - bp.z) / 14, .25, .55), ld = m.mode === 'play' ? .4 : 0, dir = m.attacking ? 1 : zwei === 1 ? -1 : -.6, c2 = m.seats[1]?.ctl ?? c, cx = (c.p.x + c2.p.x) / 2, cz = (c.p.z + c2.p.z) / 2;
       weite = lerp(weite, zwei ? clamp(1 + (Math.max(Math.abs(c.p.x - c2.p.x) / (portrait ? 1 : 2), Math.abs(c.p.z - c2.p.z)) - 5) * .045, 1.06, 1.42) : 1, 1 - Math.exp(-dt * 1.8));
@@ -470,7 +473,7 @@ function start() {
   }
   $('#uf').onclick = e => {
     const b = (e.target as HTMLElement).closest('button'), o = wo(); if (!b) return; sfx.click();
-    if (b.dataset.w) { if (!geben(o.werte, +b.dataset.w, +b.dataset.d!)) { if (+b.dataset.d! > 0 && o.werte[+b.dataset.w] < 5) { const e = $('#frei'); text('#frei', 'erst woanders einen Punkt wegnehmen'); e.classList.remove('nein'); void e.offsetWidth; e.classList.add('nein'); } return; } } else if (b.dataset.n) { do o.nr = (o.nr - 1 + +b.dataset.n + 99) % 99 + 1; while (mein.kinder.some(k => k !== o && k.nr === o.nr)); ruck = 2.6; } else if (b.dataset.f === 'typ') { const n = +b.dataset.k!, q = mein.kinder.find(k => k !== o && k.typ === n); if (q) { const f = ['typ', 'haut', 'haar', 'frisur', 'schuhe', 'extra', 'stark', 'werte', 'kid'] as const; for (const e of f) [(q as any)[e], o[e]] = [o[e], q[e]]; } else wechseln(o, n); kids[ed].cheer = 1; } else { o[b.dataset.f!] = +b.dataset.k!; if (b.dataset.f === 'muster') edT = 0; } merken(); umkUi();
+    if (b.dataset.w) { if (!geben(o.werte, +b.dataset.w, +b.dataset.d!)) { if (+b.dataset.d! > 0 && o.werte[+b.dataset.w] < 5) { const e = $('#frei'); text('#frei', 'erst woanders einen Punkt wegnehmen'); e.classList.remove('nein'); void e.offsetWidth; e.classList.add('nein'); } return; } } else if (b.dataset.n) { do o.nr = (o.nr - 1 + +b.dataset.n + 99) % 99 + 1; while (mein.kinder.some(k => k !== o && k.nr === o.nr)); ruck = 2.6; } else if (b.dataset.f === 'typ') { const n = +b.dataset.k!, q = mein.kinder.find(k => k !== o && k.typ === n); if (q) { const f = ['typ', 'haut', 'haar', 'frisur', 'schuhe', 'extra', 'stark', 'werte', 'kid'] as const; for (const e of f) [(q as any)[e], o[e]] = [o[e], q[e]]; } else wechseln(o, n); kids[ed].cheer = 1; kids[ed].pose = haltung('faust', 0, ed); } else { o[b.dataset.f!] = +b.dataset.k!; if (b.dataset.f === 'muster') edT = 0; } merken(); umkUi();
   };
   document.querySelectorAll<HTMLElement>('#ut button').forEach((e, i) => e.onclick = () => { sfx.click(); umkleide(i - 1); });
   $('#uz').onclick = () => { sfx.click(); if (ed < 0) wuerfelTrikot(mein); else { wuerfelKind(mein, ed); kids[ed].cheer = 1; } merken(); umkleide(ed); };
@@ -558,8 +561,9 @@ function start() {
     const raw = forced || Math.min(.1, (now - last) / 1000); last = now; const dt = Math.min(raw, .05); frame++;
     navTick(dt); input.poll(dt); navTick(); handysZeigen(); if (!paused) { clock += dt * 1000; if (!menu && (merkT += dt) > 4) { merkT = 0; sichern(); } } actions(clock);
     const net = m.mode === 'net' && !menu, P = m.mode === 'pen' ? m.pen! : null, want = P ? P.phase === 'flug' ? P.guard ? .38 : P.duell ? .5 : .7 : P.phase === 'fertig' && P.t < .22 ? .5 : 1 : net ? (m.modeT < .16 ? .55 : m.modeT < 1 ? .2 : .45) : bullet > 0 ? .3 : 1; bullet -= dt; warp = lerp(warp, want, 1 - Math.exp(-dt * 14)); const gdt = paused ? 0 : dt * warp;
+    if (!inReplay && cere < 0 && ed === -2 && !paused) { jubel.tick(m, gdt, cam.aspect < 1); if (jubel.patsch && !menu) sfx.abklatschen(); }
     acc += gdt; if (inReplay || ed > -2) acc = 0; while (acc >= STEP) { m.step(STEP); acc -= STEP; } const a = acc / STEP; if (!paused && ed === -2) m.flow(dt); events(); raunen(); if (nachher) { if (m.mode !== 'end' || menu) nachher = null; else if ((schluss -= dt) <= 0) { const f = nachher; nachher = null; f(); } } if (m.mode === 'replay' && !inReplay) startReplay();
-    if (m.mode !== 'banner') { if ($('#goal').className) $('#goal').className = ''; }
+    if (m.mode !== 'banner' || m.modeT > 1.55) { if ($('#goal').className) $('#goal').className = ''; }
     ib.lerpVectors(ball.prev, ball.p, a); if (ball.prev.distanceToSquared(ball.p) > 4) ib.copy(ball.p); U.time.value += gdt; U.rt.value += paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt; U.focus.value.set(focus.x, focus.z - 2.5);
     if (inReplay && !paused) replayTick(dt);
     const vis = m.mode === 'play' && !menu && !inReplay; soundMood(menu || paused || m.mode === 'end' || inReplay, mood === 3);
@@ -573,7 +577,7 @@ function start() {
     const party = m.mode === 'banner' || m.mode === 'end' || m.mode === 'pen' && m.pen!.phase === 'fertig' && m.pen!.t > .25;
     m.pl.forEach((p, i) => {
       const k = kids[i], own = m.owner === p, won = party && (m.pen ? m.mode === 'pen' ? m.pen.ok ? m.pen.team : 1 - m.pen.team : +(m.final[0] < m.final[1]) : m.mode === 'end' ? (m.score[0] > m.score[1] ? 0 : 1) : m.scorer) === p.team; ip.lerpVectors(p.prev, p.p, a); const fx = Math.sin(p.head), fz = Math.cos(p.head), fwd = p.v.x * fx + p.v.z * fz; let la = Math.atan2(ib.x - ip.x, ib.z - ip.z) - p.head; la = Math.atan2(Math.sin(la), Math.cos(la)); if (own && p.gk) la = p.wurf || p.diveT >= 0 || p.auf >= 0 ? 0 : Math.sin((p.hold - .7) * 1.7) * .6 * smoothstep(p.hold, .7, 1.1); // hält er den Ball, schaut er sich um
-      k.cheer = lerp(k.cheer, won ? 1 : 0, 1 - Math.exp(-dt * 8)); k.sad = lerp(k.sad, party && !won && (i % 4 !== 1 || m.mode === 'pen' && p === m.pen!.shooter) && !(m.mode === 'pen' && p.diveT >= 0) ? 1 : 0, 1 - Math.exp(-dt * 5)); if (won && m.mode !== 'pen') { let d = -p.head; d = Math.atan2(Math.sin(d), Math.cos(d)); p.head += d * Math.min(1, dt * 6); }
+      { const h = jubel.haltung(i); if (h) k.pose = h; k.cheer = lerp(k.cheer, h ? 1 : 0, 1 - Math.exp(-gdt * (m.mode === 'net' ? 14 : 8))); if (!h && k.cheer < .02) k.pose = null; } k.sad = lerp(k.sad, party && !won && (i % 4 !== 1 || m.mode === 'pen' && p === m.pen!.shooter) && !(m.mode === 'pen' && p.diveT >= 0) ? 1 : 0, 1 - Math.exp(-dt * 5));
       k.slide = p.slide >= 0 ? 1 : 0; k.fall = p.fall > .15 ? 1 : 0; k.hold = own && p.gk ? 1 : 0; k.wurf = p.wurf?.k ?? null; if (p.wurf) k.wurfT = p.wurf.t; k.zeigen = own && p.gk && p.diveT < 0 && p.auf < 0 && !m.still ? zeigt(p.hold) : 0; { const S = m.still, w = S?.who === p && S.k === 'einwurf'; k.griff = w ? 1 : 0; if (w) { k.griffY = ball.p.y / k.mass; k.griffZ = ((ball.p.x - p.p.x) * fx + (ball.p.z - p.p.z) * fz) / k.mass; k.griffW = .15; } } k.dive = p.diveT >= 0 && p.diveT < .8 ? -p.dive * (Math.sin(p.head) < 0 ? -1 : 1) : 0; k.diveT = p.diveT; k.diveY = p.diveY / k.mass;
       const A = p.air; k.air = A ? (A.k === 'head' ? 1 : A.k === 'volley' ? 2 : 3) : 0; if (A) { k.airT = A.t < A.dur ? A.t / A.dur : 1 + (A.t - A.dur) / (A.k === 'bike' ? .5 : .32); k.airY = A.y / k.mass; if (A.k === 'volley' && k.kickT < 0 && A.dur - A.t < .15 && !A.done) { k.kick(1, .8, 'schuss', .15 - (A.dur - A.t)); } }
       { const T = p.trick, st = T?.k === 'step'; k.trick = st ? 1 : 0; if (st) { k.trickT = T!.t / .46; k.trickSide = -T!.side; } k.fooled = p.fooled > .12 && !k.slide ? 1 : 0; }
@@ -611,7 +615,7 @@ function start() {
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite();
-  (window as any).__g = { funk, volk, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { funk, volk, jubel, ceremony, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

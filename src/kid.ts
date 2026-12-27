@@ -1,5 +1,6 @@
 // Kinderfigur: Skelett und Animation komplett aus Code, das Aussehen kommt aus figur.ts (Beine per IK, damit nichts rutscht).
 import * as THREE from 'three';
+import type { Drei, Haltung } from './jubel';
 import { paint, flatShadow, kontur } from './paint';
 import { body, malGesicht, Look } from './figur';
 import { kurve, hecht, type Hecht } from './hecht'; import { HOCH, WURF_T, aufstehen, type WurfArt } from './tormann';
@@ -31,6 +32,8 @@ export class Kid {
   ball = V(); touch = -1; touchT = .4; fang = 0; brust = 0; bereit = 0; nick = 0; art: TrittArt = 'schuss'; kickA = 0; private Fa = 0; private faS = 1; private Br = 0; private Be = 0; private Ni = 0; private dx = 0; private dz = 1; private ruht = 0; private Ru = 0; private Bt = 0; private duty = .5; private um = false;
   /** Beide Hände greifen etwas: Mitte bei Höhe griffY und griffZ vor dem Körper (Modellkoordinaten), halbe Breite griffW */
   /** Körpergröße, 1 = normal; ball, griff und airY sind Modellmaße */
+  /** Jubel: Haltung des Oberkörpers, cheer = wie stark sie wirkt */
+  pose: Haltung | null = null; private weich = { neig: 0, roll: 0, dreh: 0, nick: 0, blick: 0, tief: 0 }; private haende = { [-1]: V(), 1: V() } as Record<-1 | 1, THREE.Vector3>;
   mass = 1; setMass(v: number) { this.mass = v; this.root.scale.setScalar(v); }
   /** Torwart: tor = Grundstellung, diveT = Sekunden seit dem Absprung, diveY = Höhe des Balls beim Hechten */
   tor = 0; diveT = -1; private To = 0; private hS = 0; private hT = 0; private hY = 1; private auf = 0; private hW = 0; private x0 = V();
@@ -82,8 +85,7 @@ export class Kid {
     if (this.kickT >= 0) { this.kickT += dt; kt = this.kickT; K = ss(kt, 0, .04) * (1 - ss(kt, Z.te - .17, Z.te)); if (kt > Z.te) { this.kickT = -1; K = 0; } }
     if (K > 0 && !this.um && kt > Z.tr + .1) { this.um = true; if (speed > 1) this.phase = (duty + .06 + (this.kickSide < 0 ? .5 : 0)) % 1; } // danach läuft das Standbein weiter
     const kp = ss(kt, Z.tr * .6, Z.tr + .06), kd = this.kickSide, am = Z.am * (this.art === 'schuss' ? .75 + .35 * this.kickPow : 1), hol = ss(kt, 0, Z.tr * .6) * (1 - ss(kt, Z.tr * .6, Z.tr * 1.1)), KB = K * am; // kp: 0 = ausgeholt, 1 = durchgeschwungen
-    const ph = this.phase * Math.PI * 2, c = this.cheer;
-    const hop = c * Math.abs(Math.sin(B0 * 9)) * .24;
+    const ph = this.phase * Math.PI * 2, c = this.pose ? this.cheer : 0, hop = 0;
 
     // Grätsche, Hechtsprung, Ball halten, Sturz: weich eingeblendet
     const ez = (a: number, t: number, s: number) => lerp(a, t, 1 - Math.exp(-dt * s));
@@ -118,24 +120,24 @@ export class Kid {
     // Oberkörper dreht gegen
     const br = Math.sin(B0 * 2.1) * .02 * (1 - r);
     b[1].rotation.set(.06 * r + .1 * sp + br + this.lean.z * .3 + .06 * Be - .16 * this.Br + KB * (.1 - .3 * hol + .2 * kp), -Math.cos(ph) * .2 * r * (1 - K) - seit * .45 - KB * kd * lerp(.55, -.35, kp), this.lean.x * .35);
-    b[2].rotation.set(.05 * r + .06 * sp - br - .1 * c - .14 * this.Br + KB * (-.2 * hol + .2 * kp), -Math.cos(ph) * .22 * r * (1 - K) - seit * .45 - KB * kd * lerp(.5, -.3, kp), this.lean.x * .2);
+    b[2].rotation.set(.05 * r + .06 * sp - br - .14 * this.Br + KB * (-.2 * hol + .2 * kp), -Math.cos(ph) * .22 * r * (1 - K) - seit * .45 - KB * kd * lerp(.5, -.3, kp), this.lean.x * .2);
     if (stoss > .01) { b[1].rotation.x += stoss * .3; b[2].rotation.x += stoss * .25; }
     if (W > .01) { // Abwurf: ausdrehen, dann zieht die Hüfte den Rumpf herum
       const aus = ss(wt, 0, wl * .65), durch = ss(wt, wl * .68, wl + .1), dreh = W * voll * (wk === 'kurz' ? lerp(.3 * aus, -.28, durch) : wk === 'weit' ? lerp(.62 * aus, -.5, durch) : 0), beug = W * (wk === 'kurz' ? .12 : wk === 'weit' ? lerp(-.2 * aus, .3, durch) * (1 - .5 * ss(wt, wl + .1, WURF_T.weit.ende)) : lerp(.1 * aus, -.06, durch));
       b[0].rotation.y += dreh * .45; b[1].rotation.y += dreh * .55; b[2].rotation.y += dreh * .5; b[1].rotation.x += beug * .6; b[2].rotation.x += beug * .6; if (wk === 'weit') b[1].rotation.z += W * lerp(.16 * aus, -.12, durch); }
     { // Kopf bleibt ruhig: gleicht die Neigung des Rumpfs aus und schaut zum Ball
-      const rumpf = b[0].rotation.x * (1 - low) * (1 - AB) + b[1].rotation.x + b[2].rotation.x, nx = this.Ni + .22 * K; b[3].rotation.set(-rumpf * .36 + nx * .4, look * .4 + Math.cos(ph) * .1 * r * (1 - K), this.lean.x * .3); b[4].rotation.set(-rumpf * .38 + nx * .6 - .15 * c, look * .5 + Math.cos(ph) * .1 * r * (1 - K), this.lean.x * .35 - wieg * .03); }
+      const rumpf = b[0].rotation.x * (1 - low) * (1 - AB) + b[1].rotation.x + b[2].rotation.x, nx = this.Ni + .22 * K; b[3].rotation.set(-rumpf * .36 + nx * .4, look * .4 + Math.cos(ph) * .1 * r * (1 - K), this.lean.x * .3); b[4].rotation.set(-rumpf * .38 + nx * .6, look * .5 + Math.cos(ph) * .1 * r * (1 - K), this.lean.x * .35 - wieg * .03); }
     if (AH > .01) { b[1].rotation.x = lerp(b[1].rotation.x, lerp(-.38, .4, snap), AH); b[2].rotation.x = lerp(b[2].rotation.x, lerp(-.25, .3, snap), AH); b[4].rotation.x = lerp(b[4].rotation.x, lerp(-.3, .25, snap), AH); }
     if (AB > .01) { b[1].rotation.x = lerp(b[1].rotation.x, lerp(0, .3, snap), AB); b[4].rotation.x = lerp(b[4].rotation.x, .45, AB); }
     if (TK > .01) { b[2].rotation.z -= ts * .3 * TK * fake; b[4].rotation.z += ts * .25 * TK * fake; } if (FO > .01) { b[1].rotation.x += .2 * FO; b[2].rotation.z -= wob * .22 * FO; }
     if (aD > .01) { const st = ss(this.hT, .08, .28) * (1 - ss(this.hT, .45, .65)); b[1].rotation.z -= this.hS * .16 * st * aD; b[2].rotation.z -= this.hS * .14 * st * aD; b[1].rotation.x = lerp(b[1].rotation.x, -.1 * st + .12, aD); b[2].rotation.x = lerp(b[2].rotation.x, -.06 * st, aD); b[4].rotation.z += this.hS * .3 * aD * (HE.roll / 1.5); b[4].rotation.x = lerp(b[4].rotation.x, -.12, aD); }
+    if (c > .01) { const P = this.weich, g = c * (1 - r * .5), e = this.cheer < .06 ? 1 : 1 - Math.exp(-dt * 11); for (const k of ['neig', 'roll', 'dreh', 'nick', 'blick', 'tief'] as const) P[k] = lerp(P[k], this.pose![k], e); b[0].position.y -= P.tief * g; b[0].rotation.x += P.neig * .35 * g; b[1].rotation.x += P.neig * .35 * g; b[2].rotation.x += P.neig * .3 * g; b[0].rotation.y += P.dreh * .3 * c; b[1].rotation.y += P.dreh * .35 * c; b[2].rotation.y += P.dreh * .35 * c; b[0].rotation.z += P.roll * .45 * c; b[1].rotation.z += P.roll * .3 * c; b[2].rotation.z += P.roll * .25 * c; b[3].rotation.x += (P.nick * .4 - P.neig * .3) * c; b[4].rotation.x += (P.nick * .6 - P.neig * .3) * c; b[3].rotation.y += (P.blick - P.dreh) * .45 * c; b[4].rotation.y += (P.blick - P.dreh) * .55 * c; b[3].rotation.z -= P.roll * .4 * c; b[4].rotation.z -= P.roll * .4 * c; }
     // Arme
     for (const s of [-1, 1]) {
       const A = b[s < 0 ? 5 : 7], F = b[s < 0 ? 6 : 8], sw = Math.cos(ph) * s;
       let x = sw * lerp(.5, 1.05, sp) * r + .15 * r + .1 * (1 - r) + wieg * s * .05, z = s * (.17 + .08 * r + .1 * sp), e = -(.34 - .16 * r + r * lerp(.8, 1.4, sp) - sw * .38 * r); if (this.touch >= 0) z += s * .13 * r; z = lerp(z, s * .42, Be * (1 - r * .7)); e = lerp(e, -.95, Be * (1 - r * .7)); x = lerp(x, -.25, Be * (1 - r * .7)); z = lerp(z, s * 1.15, this.Br); z += s * bremst * .5; x = lerp(x, -.3 + Math.sin(B0 * 7.5 + s * .6) * .06, To); z = lerp(z, s * .82, To); e = lerp(e, -.62, To);
       const kx = s === kd ? lerp(-.75, .95, kp) : lerp(.95, -1.05, kp), KA = Math.min(1, K * (am > .55 ? 1 : .75));
       x = lerp(x, kx, KA); z = lerp(z, s * lerp(1.15, s === kd ? .75 : .45, kp) * Math.min(1, .45 + am * .6), KA); e = lerp(e, s === kd ? -.5 : lerp(-.25, -.8, kp), KA);
-      x = lerp(x, -.15, c); z = lerp(z, s * (2.42 + Math.sin(B0 * 13 + s) * .18), c); e = lerp(e, -.35, c);
       x = lerp(x, s < 0 ? .9 : -.3, S); z = lerp(z, s * (s < 0 ? .55 : 1.1), S); e = lerp(e, -.2, S);
       x = lerp(x, -1.5, Fl * (1 - S)); z = lerp(z, s * .35, Fl * (1 - S)); e = lerp(e, -.1, Fl);
       x = lerp(x, lerp(-1, .7, snap), AH); z = lerp(z, s * 1.15, AH); e = lerp(e, -.9, AH); z = lerp(z, s * 1.25, AV); x = lerp(x, .35, AB); z = lerp(z, s * (at > 1.2 ? .7 : 1.35), AB); e = lerp(e, -.25, AB);
@@ -144,6 +146,7 @@ export class Kid {
       A.rotation.set(x, 0, z, 'ZXY'); F.rotation.set(e, 0, 0); A.scale.y = 1;
     }
     this.Gr = ez(this.Gr, this.griff, this.griff ? 22 : 9); if (this.Gr > .01 && Hh < .9) this.greifen(this.Gr, s => V().set(this.griffX + s * this.griffW, this.griffY + hop, this.griffZ), 1.55);
+    if (c > .01) { const P = this.pose!, e = this.cheer < .06 ? 1 : 1 - Math.exp(-dt * P.zieh); for (const s of [-1, 1] as const) this.haende[s].lerp(V().set(...P.h[s] as Drei), e); if (this.Gr < .5) this.greifen(c, s => this.haende[s as 1].clone(), 1.22); }
     if (Hh > .01 && (this.hold || aD > .5) || W > .01) this.halten(Hh, W, aD, hop);
     if (aD > .01 && !this.hold) { // beide Hände zum Ball, die obere führt; beim Aufstehen stützt die untere
       const g = this.hS, ro = HE.roll, stz = ss(au, 0, .25), n = V().set(-g * Math.cos(ro), Math.sin(ro), 0); this.greifen(aD, s => { const unten = s === g, p = V().set(g * HE.handX, HE.handY, .12).addScaledVector(n, unten ? -.085 : .085); return au > 0 && !unten ? p.lerp(V().set(-g * .2, .55, .25), stz) : p; }, 1.12); }
@@ -169,7 +172,6 @@ export class Kid {
       if (W > .01 && wk !== 'abstoss' && r < .9) { // Ausfallschritt: das andere Bein geht vor, das hintere drückt nach
         const vorn = s === -1, u = vorn ? ss(wt, .06, wl * .62) : 0, z1 = vorn ? lerp(0, wk === 'kurz' ? .3 : .3, u) : -.17, lift = vorn ? Math.sin(clamp((wt - .06) / (wl * .56), 0, 1) * Math.PI) * .13 : 0, heb = vorn ? 0 : ss(wt, wl - .05, wl + .12) * (wk === 'weit' ? .1 : .05); tgt.lerp(V().set(s * .12, .07 + lift + heb, z1), W * voll); pit = lerp(pit, vorn ? -.2 * (1 - u) : .25 + heb * 5, W * voll); }
       if (hoch > .01) { tgt.y += hoch * .55; pit += hoch * 4; }
-      tgt.y += hop * .9; if (c > 0) pit = lerp(pit, clamp(hop * 5, 0, .8), c);
       if (TK > .01) { // der Fuß kreist außen um den Ball herum, das andere Bein steht
         if (s === ts) { const u = ss(tt, .02, .72), an = lerp(-2.7, 1.5, u) , cx = Math.cos(an) * .27, cz = Math.sin(an) * .22; tgt.lerp(V().set(s * (.05 + cx), .13 + Math.sin(u * Math.PI) * .2, .47 + cz), TK); pit = lerp(pit, .35, TK); } else { tgt.lerp(V().set(s * .13, .07, .02), TK * .85); pit = lerp(pit, 0, TK); } }
       if (FO > .01) { tgt.lerp(V().set(s * .2, .07 + Math.max(0, wob * s) * .1, s * .13), FO); pit = lerp(pit, -.2, FO); }
