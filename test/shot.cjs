@@ -1,5 +1,5 @@
 // Bildertest: node test/shot.cjs p|l – spielt ein paar Szenen deterministisch durch und fotografiert sie
-const { chromium } = require('playwright'), name = process.argv[2] || 'p';
+const { chromium } = require('./wege.cjs'), name = process.argv[2] || 'p';
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: name === 'p' ? { width: 412, height: 800 } : { width: 844, height: 390 } });
   p.on('console', m => ['error', 'warning'].includes(m.type()) && !/ReadPixels|GPU stall/.test(m.text()) && console.log(name, m.text().slice(0, 900))); p.on('pageerror', e => console.log('ERR', e.stack.slice(0, 400)));

@@ -1,5 +1,5 @@
 // node test/ton.cjs – Geräusche und Musik einzeln schaltbar; misst jeden Klang und zeichnet Spektren nach shots/ton.json
-const { chromium } = require('playwright'), fs = require('fs'), html = fs.readFileSync('dist/index.html', 'utf8');
+const { chromium } = require('./wege.cjs'), fs = require('fs'), html = fs.readFileSync('dist/index.html', 'utf8');
 (async () => { const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let err = 0; const soll = (w, ok, x = '') => { if (!ok) err++; console.log(ok ? 'OK    ' : 'FALSCH', w, typeof x === 'string' ? x : JSON.stringify(x)); };
   const c = await b.newContext({ viewport: { width: 412, height: 830 } }), p = await c.newPage(); p.on('pageerror', e => { err++; console.log('ERR', e.stack.slice(0, 400)); });
   await c.addInitScript(() => { window.__pause = true; const A = AudioNode.prototype.connect; window.hoer = []; AudioNode.prototype.connect = function (z, ...r) { if (z instanceof AudioDestinationNode && this.context instanceof AudioContext) { const n = this.context.createAnalyser(); n.fftSize = 32768; window.hoer.push(n); A.call(this, n); } return A.call(this, z, ...r); }; });

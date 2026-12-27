@@ -5,6 +5,7 @@ import { Shootout } from './penalty';
 import type { Goal } from './goal';
 import * as KO from './koennen';
 import { hecht } from './hecht';
+import type { Spielstand } from './merken';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, V3 = THREE.Vector3; type V = THREE.Vector3;
 export const BALL_R = .15; export const G = 9.81, rand = Math.random;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), d2 = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -82,7 +83,9 @@ export class Match {
   private pace(t: number) { return t === 1 && (this.modus !== 1 || this.auto) ? this.level.speed : 1; }
   start(level: number, modus: 0 | 1 | 2 = 0) { this.modus = modus; this.seats.length = 1; if (modus) this.seats.push(new Seat(modus === 1 ? 1 : 0)); this.level = LEVELS[level]; this.auto = false; this.score = [0, 0]; this.log = []; this.time = DURATION; this.pen = null; for (const k of Object.values(this.stats)) k[0] = k[1] = 0; this.kickoff(modus === 1 && rand() < .5 ? 1 : 0); }
   /** Elfmeterschießen beginnen */
-  penalties() { this.mode = 'pen'; this.modeT = 0; this.still = this.aus = null; this.freeze = 0; for (const s of this.seats) s.buf = null; this.pen = new Shootout(this); this.emit('elfer', undefined, { pow: 1 }); }
+  penalties(stand?: { res: number[][]; team: number } | null) { this.mode = 'pen'; this.modeT = 0; this.still = this.aus = null; this.freeze = 0; for (const s of this.seats) s.buf = null; this.pen = new Shootout(this, stand); this.emit('elfer', undefined, { pow: 1 }); }
+  /** Angefangenes Spiel fortsetzen: nach start() aufrufen; es geht mit Anstoß oder dem nächsten Elfmeter weiter */
+  weiter(s: Spielstand) { this.score = [...s.score]; this.time = s.time; this.log = s.tore.map(g => ({ ...g, who: this.pl[g.who] ?? null })) as Match['log']; for (const [k, a] of Object.entries(s.stats)) if (k in this.stats) this.stats[k as keyof Match['stats']] = [...a]; if (s.elfer || s.time <= 0) this.penalties(s.elfer); }
   /** Endstand; Elfmetertore zählen mit */
   get final() { const e = this.pen?.goals ?? [0, 0]; return [this.score[0] + e[0], this.score[1] + e[1]]; }
   demo() { this.modus = 0; this.seats.length = 1; this.pen = null; this.auto = true; this.time = 1e9; this.score = [0, 0]; this.kickoff(rand() > .5 ? 1 : 0); }

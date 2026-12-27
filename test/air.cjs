@@ -1,5 +1,5 @@
 // node test/air.cjs posen|replay-p|replay-l – fotografiert Luftaktionen bzw. das Camcorder-Replay
-const { chromium } = require('playwright'), what = process.argv[2];
+const { chromium } = require('./wege.cjs'), what = process.argv[2];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: what === 'replay-l' ? { width: 844, height: 390 } : { width: 412, height: 800 } });
   p.on('console', m => ['error', 'warning'].includes(m.type()) && !/ReadPixels|GPU stall/.test(m.text()) && console.log(what, m.text().slice(0, 600))); p.on('pageerror', e => console.log('ERR', e.stack.slice(0, 500)));

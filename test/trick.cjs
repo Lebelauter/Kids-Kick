@@ -1,5 +1,5 @@
 // node test/trick.cjs – fotografiert alle drei Tricks Schritt für Schritt und prüft den echten Knopf
-const { chromium } = require('playwright');
+const { chromium } = require('./wege.cjs');
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let err = 0;
   const run = async kind => { const p = await b.newPage({ viewport: { width: 412, height: 800 } }); p.on('pageerror', e => { err++; console.log('ERR', e.stack.slice(0, 400)); }); await p.addInitScript(() => { window.__pause = true; localStorage.setItem('kk-tipps', '9'); }); await p.goto('file://' + process.cwd() + '/dist/index.html'); await p.waitForFunction(() => window.__g, null, { timeout: 40000 }); await p.click('#new');
     await p.evaluate(kind => { const g = window.__g, m = g.m; m.freeze = 0; m.level = { ...m.level, fool: 9 }; const c = m.ctl, f = m.pl[5]; for (const q of m.pl) if (q !== c && q !== f) q.p.set(q.team ? 16 : -16, 0, q.id * 2 - 7); c.p.set(-3, 0, 3); c.head = Math.PI / 2; m.ball.p.set(-2.6, .15, 3); m.owner = c; f.p.set(kind === 'tunnel' ? -.2 : kind === 'lob' ? .9 : .1, 0, 3); g.input.jx = 1; }, kind);

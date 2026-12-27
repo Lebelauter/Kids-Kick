@@ -1,5 +1,5 @@
 // node test/hud.cjs – prüft auf mehreren Bildschirmgrößen, ob sich Anzeigen überdecken oder aus dem Bild ragen
-const { chromium } = require('playwright');
+const { chromium } = require('./wege.cjs');
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const sizes = [[320, 568], [360, 640], [393, 760], [430, 932], [568, 320], [667, 375], [844, 390], [932, 430], [1280, 720]];
   const run = async ([w, h]) => { const p = await b.newPage({ viewport: { width: w, height: h } }); await p.addInitScript(() => { window.__pause = true; }); await p.goto('file://' + process.cwd() + '/dist/index.html'); await p.waitForFunction(() => window.__g, null, { timeout: 50000 }); await p.click('#new'); await p.evaluate(() => { const g = window.__g, r = g.R.render; g.R.render = () => {}; for (let i = 0; i < 20; i++) g.tick(performance.now(), 1 / 60); g.R.render = r; g.tick(performance.now(), 1 / 600); document.querySelector('#fps').textContent = '60 fps'; g.R.render = () => {}; for (let i = 0; i < 3; i++) g.tick(performance.now(), 1 / 60); g.R.render = r; document.querySelector('#tip').textContent = 'TRICK schräg vorbei: Übersteiger!'; document.querySelector('#tip').className = 'paper on'; });

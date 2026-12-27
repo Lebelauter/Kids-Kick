@@ -1,5 +1,5 @@
 // node test/fluss.cjs [Sekunden] [Platz] – misst im laufenden Spiel: trifft der Fuß den Ball, rutschen die Standfüße, springen Gelenke?
-const { chromium } = require('playwright'), sek = +(process.argv[2] || 60), ort = process.argv[3] || '0';
+const { chromium } = require('./wege.cjs'), sek = +(process.argv[2] || 60), ort = process.argv[3] || '0';
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 300, height: 200 } }); let err = 0; p.on('pageerror', e => { err++; console.log('ERR', e.stack.slice(0, 400)); });
   await p.addInitScript(o => { window.__pause = true; localStorage.setItem('kk-platz', o); }, ort); await p.goto('file://' + (process.env.WURZEL || process.cwd()) + '/dist/index.html'); await p.waitForFunction(() => window.__g, null, { timeout: 40000 });
   const r = await p.evaluate(sek => { const g = __g, m = g.m, V = g.V3; g.R.render = () => {}; const nan = [], sprung = {}, tritt = { schuss: [], pass: [], chip: [] }, dribbel = [], rutsch = []; let vor = null, fv = null, n = 0; const ev = m.ev.push.bind(m.ev); let jetzt = [], who = null;

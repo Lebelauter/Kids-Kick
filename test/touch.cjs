@@ -1,5 +1,5 @@
 // Echte Finger-Eingaben in Echtzeit: Joystick ziehen, gleichzeitig SHOOT halten
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./wege.cjs');
 (async () => { const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), c = await b.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }), p = await c.newPage(); p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 300)));
   await p.goto('file://' + process.cwd() + '/dist/index.html'); await p.waitForFunction(() => window.__g, null, { timeout: 40000 }); await p.evaluate(() => window.__g.setQ(0)); await p.screenshot({ path: 'shots/t-menu.png' }); await p.tap('#new');
   const s = await c.newCDPSession(p), T = (type, ...pts) => s.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) }), st = () => p.evaluate(() => { const g = window.__g, m = g.m; return JSON.stringify({ x: +m.ctl.p.x.toFixed(1), stick: +g.input.x.toFixed(2), gehalten: Object.keys(m.held).filter(k => m.held[k]), kraft: +m.ctl.charge.toFixed(2), paesse: m.stats.pass[0], schuesse: m.stats.shot[0], angriff: m.attacking, uhr: +m.time.toFixed(1) }); });

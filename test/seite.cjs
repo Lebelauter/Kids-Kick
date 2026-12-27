@@ -1,5 +1,5 @@
 // node test/seite.cjs [adresse] – prüft die GitHub-Pages-Fassung unter einem Unterordner: lädt, Manifest gültig, Vollbild, Anstoß
-const { chromium } = require('playwright'), fs = require('fs'), http = require('http');
+const { chromium } = require('./wege.cjs'), fs = require('fs'), http = require('http');
 (async () => { let err = 0, u = process.argv[2], srv; const soll = (w, ok, x = '') => { if (!ok) err++; console.log(ok ? 'OK    ' : 'FALSCH', w, x); };
   if (!u) { srv = http.createServer((q, r) => { const f = 'seite/' + (q.url.replace('/Kids-Kick/', '') || 'index.html'); if (!q.url.startsWith('/Kids-Kick/') || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.setHeader('content-type', f.endsWith('html') ? 'text/html' : f.endsWith('png') ? 'image/png' : 'application/manifest+json'); r.end(fs.readFileSync(f)); }).listen(8123); u = 'http://localhost:8123/Kids-Kick/'; }
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 412, height: 830 }, hasTouch: true, isMobile: true, ignoreHTTPSErrors: false }); p.on('pageerror', e => { err++; console.log('ERR', e.message); }); p.on('response', r => { if (r.status() >= 400 && r.url().startsWith(u)) { err++; console.log('FEHLT', r.url()); } });

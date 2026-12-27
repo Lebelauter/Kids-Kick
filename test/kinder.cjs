@@ -1,5 +1,5 @@
 // node test/kinder.cjs [portrait] – alle zehn Kinder von vorn, schräg und hinten; mit "portrait" nur die Köpfe
-const { chromium } = require('playwright'), html = require('fs').readFileSync('dist/index.html', 'utf8'), nah = process.argv[2] === 'portrait';
+const { chromium } = require('./wege.cjs'), html = require('fs').readFileSync('dist/index.html', 'utf8'), nah = process.argv[2] === 'portrait';
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1500, height: nah ? 560 : 700 } }); let err = 0;
   p.on('pageerror', e => { err++; console.log('ERR', e.stack.slice(0, 500)); }); p.on('console', m => m.type() === 'error' && !/GPU stall/.test(m.text()) && (err++, console.log(m.text().slice(0, 1500))));
   await p.addInitScript(() => { window.__pause = true; }); await p.route('http://kick.test/', r => r.fulfill({ contentType: 'text/html', body: html })); await p.goto('http://kick.test/'); await p.waitForFunction(() => window.__g, null, { timeout: 40000 }); await p.tap?.('#teamb').catch(() => p.click('#teamb'));

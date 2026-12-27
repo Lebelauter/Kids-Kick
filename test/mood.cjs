@@ -1,5 +1,5 @@
 // node test/mood.cjs – jede Tageszeit im Spiel, Menü, Parkleben und Lautstärke-Messung
-const { chromium } = require('playwright');
+const { chromium } = require('./wege.cjs');
 const page = async (b, w, h) => { const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('console', m => m.type() === 'error' && !/GPU stall/.test(m.text()) && console.log(m.text().slice(0, 900))); p.on('pageerror', e => console.log('ERR', e.stack.slice(0, 400))); await p.addInitScript(() => { window.__pause = true; }); await p.goto('file://' + process.cwd() + '/dist/index.html'); await p.waitForFunction(() => window.__g, null, { timeout: 40000 }); return p; };
 const adv = (p, s) => p.evaluate(s => { const g = window.__g, r = g.R.render; g.R.render = () => {}; for (let i = 0; i < s * 60; i++) g.tick(performance.now(), 1 / 60); g.R.render = r; g.setQ(2); g.tick(performance.now(), 1 / 600); return g.draw; }, s);
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

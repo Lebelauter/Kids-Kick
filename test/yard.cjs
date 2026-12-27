@@ -1,5 +1,5 @@
 // node test/yard.cjs – Hinterhof: alle Tageszeiten, Torszene, Replay, Siegerehrung, Umschalten
-const { chromium } = require('playwright');
+const { chromium } = require('./wege.cjs');
 const adv = (p, s, until) => p.evaluate(([s, until]) => { const g = window.__g, r = g.R.render, f = until && new Function('m', 'g', 'return ' + until); g.R.render = () => {}; for (let i = 0; i < s * 60; i++) { g.tick(performance.now(), 1 / 60); if (f && f(g.m, g)) break; } g.R.render = r; g.setQ(2); g.tick(performance.now(), 1 / 600); return { ...g.draw, mode: g.m.mode }; }, [s, until]);
 const shot = async (p, n) => { await p.waitForTimeout(250); await p.screenshot({ path: `shots/y-${n}.png` }); };
 (async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let err = 0;

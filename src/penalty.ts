@@ -10,7 +10,11 @@ export class Shootout {
   res: number[][] = [[], []]; team = rand() < .5 ? 0 : 1; phase: 'los' | 'ziel' | 'lauf' | 'flug' | 'fertig' = 'los'; t = 0; over = false;
   shooter!: Player; keeper!: Player; aim = { z: 0, y: .9 }; target = { z: 0, y: .9 }; pow = .5; ok = false; wait = 0; cut = 0; // cut zählt hoch: Kamera springt
   private saved = false; private dv = { t: -1, z: 0, y: 0, z0: 0 }; private plan = { at: 9, z: 0, y: 0 }; private last = 0; private kx = 0; private hit = false; private tanz = 0; private nachT = 9;
-  constructor(private m: Match) { this.next(1.7); }
+  constructor(private m: Match, stand?: { res: number[][]; team: number } | null) {
+    if (stand) { this.res = stand.res.map(r => [...r]); this.team = stand.team; } this.next(1.7); if (stand) { this.over = this.fertig(); if (this.over) { this.phase = 'fertig'; this.t = 0; } }
+  }
+  /** Steht der Sieger fest? */
+  private fertig() { const [a, b] = this.goals, n = this.res.map(r => r.length), rest = n.map(v => Math.max(0, ROUNDS - v)); return Math.max(...n) > ROUNDS ? n[0] === n[1] && a !== b : a > b + rest[1] || b > a + rest[0]; }
   private ecke = { x: 0, z: 0, t: 9 };                                           // zuletzt gehaltene Richtung; Daumen gehen oft gleichzeitig hoch
   sa: Seat | undefined; sk: Seat | undefined;                                    // wer schießt, wer hält (Mensch oder leer)
   get mine() { return !!this.sa; }                                               // ein Mensch schießt
@@ -82,6 +86,6 @@ export class Shootout {
     return Math.hypot(b.z - lerp(K.p.z, hz, u), b.y - lerp(sy, hy, u)) < r;
   }
   private done(ok: boolean) {
-    this.ok = ok; this.phase = 'fertig'; this.t = 0; this.res[this.team].push(+ok); const [a, b] = this.goals, n = this.res.map(r => r.length), rest = n.map(v => Math.max(0, ROUNDS - v)); this.over = Math.max(...n) > ROUNDS ? n[0] === n[1] && a !== b : a > b + rest[1] || b > a + rest[0]; this.m.emit('elfer', this.m.ball.p, { ok, who: this.shooter });
+    this.ok = ok; this.phase = 'fertig'; this.t = 0; this.res[this.team].push(+ok); this.over = this.fertig(); this.m.emit('elfer', this.m.ball.p, { ok, who: this.shooter });
   }
 }
