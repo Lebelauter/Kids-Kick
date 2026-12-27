@@ -6,8 +6,8 @@ import { Rain, umbrella } from './rain';
 import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, KANN, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
-import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, marke, naechster, padName, reihe, wort, type Taste } from './pad';
-import { Match, Player, Btn, Ev, LEVELS, DURATION, BALL_R, TREFF } from './match';
+import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, marke, naechster, padName, reihe, wort, type Taste } from './pad';
+import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay';
 import { WERTE, STARK, SUMME, summe, punkt as geben, groesse } from './koennen';
@@ -133,7 +133,7 @@ function start() {
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
   const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
-  function kickoff(lv: number, t: Team, elfer = false) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); halbSeite.fill(-1); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, PLACES.length - 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
+  function kickoff(lv: number, t: Team, elfer = false) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); lagen.clear(); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : load('platz', 0, PLACES.length - 1)); mood = cup.on ? t.mood : load('mood', 1, 3); setRegen(cup.on ? t.regen : load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; m.start(lv, zwei); focus.set(0, 0, 0); if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!elfer) { sfx.whistle(1); toast(cup.on ? t.runde + '!' : 'Anstoß!'); } }
   function cupCard(title: string, sub: string, go: string) {
     text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}${t.ort ? ' · ' + PLACES[t.ort].name : ''}${t.regen ? PLACES[t.ort].schnee ? ' · Schneefall' : ' · Regen' : ''}</small>${t.name}${i === cup.r ? `<small>${LEVELS[t.lv].art} · Star: ${t.names[3]}, ${STARK[KANN[einkleiden(mein, t).looks[7].typ!][1]][0]}</small>` : ''}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
     text('#cupgo', go); $('#cupneu').hidden = !cup.running; text('#cupm', `Im Moment winkt ${MEDAL[Math.min(2, cup.lost)].name}.`); $('#cupp').innerHTML = cupSvg(MEDAL[Math.min(2, cup.lost)].c, MEDAL[Math.min(2, cup.lost)].d); $('#main').hidden = true; $('#cupc').hidden = false; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu');
@@ -225,26 +225,35 @@ function start() {
     text('#spd', rep.label); text('#rec', rep.paused ? '❚❚ PAUSE' : '▶ REPLAY'); $('#kp').classList.toggle('in', !rep.paused); const u = clamp((rep.t - rep.t0) / (rep.t1 - rep.t0), 0, 1); $('#tl i').style.left = u * 100 + '%'; $('#zm i').style.left = (rep.cut ? 30 : 62) + '%'; const el = Math.max(0, Math.floor(DURATION - m.time - (rep.t1 - rep.t))); text('#sp', `SP ${String(el / 60 | 0).padStart(2, '0')}:${String(el % 60).padStart(2, '0')}`);
   }
 
-  const LAB: Record<Btn, [string, string]> = { shoot: ['SHOOT', 'POKE'], pass: ['PASS', 'PRESS'], thru: ['THRU', 'SLIDE'], chip: ['CHIP', 'SWAP'], dash: ['DASH', 'DASH'], trick: ['TRICK', 'TRICK'] }; const spans = Object.keys(LAB).map(b => [document.querySelector(`[data-b=${b}] span`)!, LAB[b as Btn]] as const); let labSide = -1;
+  /** Was kann dieser Mensch gerade tun? ball = angreifen, ruhe = nur Pässe (Einwurf, Ecke, eigener Torwart), warte = Gegner legt sich den Ball zurecht, abw = verteidigen */
+  type Lage = 'ball' | 'ruhe' | 'warte' | 'abw' | 'elf';
+  const lage = (s: Seat | undefined): Lage => { const t = s?.team ?? 0; return m.mode === 'pen' ? 'elf' : m.still ? m.still.who.team === t ? 'ruhe' : 'warte' : !m.att(t) ? 'abw' : m.owner?.gk ? 'ruhe' : 'ball'; };
+  /** Beschriftung je Lage; was fehlt, wird ausgeblendet */
+  const LAB: Record<Lage, Partial<Record<Btn, [string, string?]>>> = {
+    ball: { pass: ['PASS'], thru: ['STEIL', 'Pass'], chip: ['FLANKE'], shoot: ['FLACH', 'Schuss'], high: ['HOCH', 'Schuss'], trick: ['TRICK'] }, ruhe: { pass: ['PASS'], chip: ['WEIT'] }, warte: { chip: ['WECHSEL'] },
+    abw: { pass: ['HILFE'], thru: ['GRÄTSCHE'], chip: ['WECHSEL'], shoot: ['KLAUEN'], dash: ['SPRINT'] }, elf: { shoot: ['SCHUSS'] } };
+  const lagen = new Map<string, Lage>();
 
   // ---------- Eingaben
   const input = new Input($('#stick'), $('#knob'), $('#zone'), unlock); let clock = 0;
-  const lad = [{ an: false, seit: 0 }, { an: false, seit: 0 }]; let staerke = 0; // SHOOT halten je Mensch
-  /** SHOOT laden und loslassen; darf = Schütze ist dran */
-  function laden(now: number, k: number, darf: boolean, ms: number, los: (pow: number) => void, sonst: (b: Btn) => void) {
-    const p = input.pulte[k], L = lad[k], live = !menu && !paused; for (const b of p.pressed.splice(0)) if (live) { if (b === 'shoot' && darf) { L.an = true; L.seit = now; } sonst(b); }
-    for (const b of p.released.splice(0)) if (b === 'shoot' && L.an) { L.an = false; if (live && darf) los(clamp((now - L.seit) / ms, .06, 1)); } if (!live || !darf || !p.held.shoot) L.an = false; return L.an ? clamp((now - L.seit) / ms, 0, 1) : 0;
+  const lad = [0, 1].map(() => ({ an: false, seit: 0, b: 'shoot' as 'shoot' | 'high' })); let staerke = 0; // Schuss halten je Mensch
+  /** Schuss laden und loslassen; darf = Schütze ist dran */
+  function laden(now: number, k: number, darf: boolean, ms: number, los: (pow: number, b: 'shoot' | 'high') => void, sonst: (b: Btn) => void) {
+    const p = input.pulte[k], L = lad[k], live = !menu && !paused; for (const b of p.pressed.splice(0)) if (live) { if ((b === 'shoot' || b === 'high') && darf) { L.an = true; L.seit = now; L.b = b; } sonst(b); }
+    for (const b of p.released.splice(0)) if (b === L.b && L.an) { L.an = false; if (live && darf) los(clamp((now - L.seit) / ms, .06, 1), L.b); } if (!live || !darf || !p.held[L.b]) L.an = false; return L.an ? clamp((now - L.seit) / ms, 0, 1) : 0;
   }
   const balken = (c: number) => { staerke = c; $('#bar').classList.toggle('on', c > .05); $('#fill').style.transform = `scaleX(${c})`; $('#fill').style.background = c > .82 ? '#e8503a' : '#ffc931'; };
-  const schrift = (side: number) => { if (side === labSide) return; labSide = side; for (const [e, l] of spans) e.textContent = l[side]; $('#btn').classList.toggle('def', side === 1); };
-  function sticks() { m.seats.forEach((s, k) => { const p = input.pulte[k]; s.stick.x = menu || paused ? 0 : p.x; s.stick.z = menu || paused ? 0 : p.z; Object.assign(s.held, p.held); }); if (!m.seats[1]) { input.pulte[1].pressed.length = input.pulte[1].released.length = 0; } }
+  function schrift(wo: '#btn' | '#fl' | '#fr', l: Lage) {
+    const alt = lagen.get(wo); if (alt === l) return; lagen.set(wo, l); $(wo).dataset.lage = l; if (l === 'ball' && alt === 'abw') input.pulte[wo === '#fr' ? 1 : wo === '#fl' ? 0 : Math.max(0, input.pulte.findIndex(p => p.dev === 'touch'))].frisch = performance.now() + 250;
+    document.querySelectorAll<HTMLElement>(`${wo} [data-b]`).forEach(e => { const q = LAB[l][e.dataset.b as Btn]; e.classList.toggle('aus', !q); if (q) e.innerHTML = `<span style="--n:${q[0].length}">${q[0]}</span>${q[1] ? `<small>${q[1]}</small>` : ''}`; }); // Ausgeblendete behalten ihr Wort, bis sie verschwunden sind
+  }
+  function sticks() { m.seats.forEach((s, k) => { const p = input.pulte[k]; s.stick.x = menu || paused ? 0 : p.x; s.stick.z = menu || paused ? 0 : p.z; Object.assign(s.held, p.held); s.weit = p.weit && !menu && !paused; }); if (!m.seats[1]) { input.pulte[1].pressed.length = input.pulte[1].released.length = 0; } }
   function actions(now: number) {
     sticks(); if (m.mode === 'pen') return elferInput(now); const live = !menu && !paused && m.mode === 'play'; for (const p of m.pl) p.charge = 0; let max = 0;
-    m.seats.forEach((s, k) => { const c = laden(now, k, live && m.att(s.team), 800, pow => m.release('shoot', pow, s), b => { if (live) m.press(b, s); }); s.ctl.charge = c; max = Math.max(max, c); }); balken(max);
-    const f = Math.max(0, input.pulte.findIndex(p => p.dev === 'touch')); schrift(m.att(m.seats[f]?.team ?? 0) ? 0 : 1); $('[data-b=trick]').classList.toggle('hot', live && !!chance(m.seats[f]));
-    if (zwei) m.seats.forEach((s, k) => { const a = m.att(s.team) ? 0 : 1; if (halbSeite[k] !== a) { halbSeite[k] = a; document.querySelectorAll<HTMLElement>(`#${k ? 'fr' : 'fl'} [data-b]`).forEach(e => { e.textContent = LAB[e.dataset.b as Btn][a]; }); } });
+    m.seats.forEach((s, k) => { const c = laden(now, k, live && m.att(s.team), 800, (pow, b) => m.release(b, pow, s), b => { if (live) m.press(b, s); }); s.ctl.charge = c; max = Math.max(max, c); }); balken(max);
+    const f = Math.max(0, input.pulte.findIndex(p => p.dev === 'touch')); if (m.mode === 'play') schrift('#btn', lage(m.seats[f])); $('[data-b=trick]').classList.toggle('hot', live && !!chance(m.seats[f]));
+    if (zwei && m.mode === 'play') m.seats.forEach((s, k) => schrift(k ? '#fr' : '#fl', lage(s))); $('#stick').classList.toggle('weit', live && !!m.seats[f]?.weit && m.att(m.seats[f].team));
   }
-  const halbSeite = [-1, -1];
 
   // ---------- Zu zweit: Spielart und Geräte wählen
   let zwei: 0 | 1 | 2 = 0, art: 1 | 2 = load('duo', 1, 2) === 2 ? 2 : 1, womit: string[] = ['', ''], selbst = false;
@@ -254,8 +263,8 @@ function start() {
   }
   const echte = (): [Dev, Dev] => womit[0] === womit[1] ? womit[0] === 'touch' ? ['fl', 'fr'] : ['kl', 'kr'] : womit as [Dev, Dev];
   const GER: Record<string, [string, string]> = {
-    kl: ['Tastatur links', 'WASD laufen, G Schuss, F Pass, T Steilpass, R hoch, V Trick, linke Umschalttaste Sprint'], kr: ['Tastatur rechts', 'Pfeile laufen, L Schuss, K Pass, I Steilpass, O hoch, J Trick, M Sprint'], tast: ['Tastatur', 'WASD oder Pfeile laufen, Leertaste Schuss, X Pass, V Steilpass, C hoch, F Trick, Umschalt Sprint'],
-    fl: ['Linke Bildhälfte', 'Stick und vier Knöpfe'], fr: ['Rechte Bildhälfte', 'Stick und vier Knöpfe'], touch: ['Bildschirm', 'Stick und Knöpfe wie gewohnt'], g: ['Gamepad', 'Rechts Schuss, unten Pass, oben Steilpass, links hoch, R1 Trick, R2 Sprint'] };
+    kl: ['Tastatur links', 'WASD laufen, G Flachschuss, H Hochschuss, F Pass, T Steilpass, R Flanke, V Trick, linke Umschalttaste Sprint'], kr: ['Tastatur rechts', 'Pfeile laufen, L Flachschuss, N Hochschuss, K Pass, I Steilpass, O Flanke, J Trick, M Sprint'], tast: ['Tastatur', 'WASD oder Pfeile laufen, Leertaste Flachschuss, B Hochschuss, X Pass, V Steilpass, C Flanke, F Trick, Umschalt Sprint'],
+    fl: ['Linke Bildhälfte', 'Stick und vier Knöpfe'], fr: ['Rechte Bildhälfte', 'Stick und vier Knöpfe'], touch: ['Bildschirm', 'Stick und Knöpfe wie gewohnt'], g: ['Gamepad', 'Rechts Flachschuss, L2 Hochschuss, unten Pass, oben Steilpass, links Flanke, R1 Trick, R2 Sprint'] };
   function duoUi() {
     geraete(); const d = echte(), g = input.gamepads; document.querySelectorAll<HTMLElement>('[data-art]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.art! === art)));
     text('#dus', art === 1 ? `${mein.name} gegen Orange. Beide Teams sind gleich stark.` : 'Ihr spielt im selben Team gegen Orange.'); $('#dlv').hidden = art === 1;
@@ -293,11 +302,11 @@ function start() {
   };
   input.onQuelle = pad => { document.body.classList.toggle('pad', pad); if (!pad && !input.imMenue()) (document.activeElement as HTMLElement | null)?.blur?.(); legTxt = ''; };
   /** Tastenworte in Tipps durch die Namen auf dem Controller ersetzen */
-  const taste = (t: string) => { const k = m.seats.map((_, i) => input.markeVon(i)); if (!k[0] || k.some(q => q !== k[0])) return t; const W: Record<string, Taste> = { SHOOT: 'shoot', POKE: 'shoot', PASS: 'pass', CHIP: 'chip', TRICK: 'trick', DASH: 'dash' }; return t.replace(/\b(SHOOT|POKE|PASS|CHIP|TRICK|DASH)\b/g, w => wort(k[0]!, W[w])).replace(/^(Pfeiltasten oder WASD|Daumen links aufs Bild)/, 'Linker Stick'); };
+  const taste = (t: string) => { const k = m.seats.map((_, i) => input.markeVon(i)); if (!k[0] || k.some(q => q !== k[0])) return t; const W: Record<string, Taste> = { FLACH: 'shoot', SCHUSS: 'shoot', KLAUEN: 'shoot', HOCH: 'high', PASS: 'pass', STEIL: 'thru', FLANKE: 'chip', WEIT: 'chip', TRICK: 'trick' }; return t.replace(/\b(FLACH|SCHUSS|KLAUEN|HOCH|PASS|STEIL|FLANKE|WEIT|TRICK)\b/g, w => wort(k[0]!, W[w])).replace(/^(Pfeiltasten oder WASD|Daumen links aufs Bild)/, 'Linker Stick'); };
   let maus = 0; addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !input.mitPad) return; document.body.classList.add('maus'); clearTimeout(maus); maus = window.setTimeout(() => document.body.classList.remove('maus'), 2000); });
   let legT = 0, legTxt = ''; function legende(dt: number) { // am Anfang jedes Spiels und in der Pause
     const im = !menu && !paused && m.mode === 'play' && !inReplay; if (im) legT += dt; const M = m.seats.map((_, i) => input.markeVon(i)), da = im && legT < 14 && M.some(k => k); $('#leg').classList.toggle('on', da);
-    const pau = paused && M.some(k => k); $('#leg2').hidden = !pau; if (!da && !pau) return; const w = M.map((k, i) => { if (!k || !pau && i && M[0] === k && m.att(m.seats[0].team) === m.att(m.seats[1].team)) return ''; const nr = zwei ? `<b style="--f:${SITZ[i]}">${i + 1}</b>` : ''; return pau ? i && M[0] === k ? '' : `<div>${reihe(k, ANGRIFF)}</div><small>Ohne Ball</small><div>${reihe(k, ABWEHR.filter(q => q[0] !== 'chip'))}</div>` : `<div>${nr}${reihe(k, m.att(m.seats[i].team) ? ANGRIFF : ABWEHR.filter(q => q[0] !== 'chip'))}</div>`; }).join('') + (klingt() ? '' : '<small>Für Ton einmal klicken oder eine Taste auf der Tastatur drücken.</small>');
+    const pau = paused && M.some(k => k); $('#leg2').hidden = !pau; if (!da && !pau) return; const w = M.map((k, i) => { if (!k || !pau && i && M[0] === k && m.att(m.seats[0].team) === m.att(m.seats[1].team)) return ''; const nr = zwei ? `<b style="--f:${SITZ[i]}">${i + 1}</b>` : ''; return pau ? i && M[0] === k ? '' : `<div>${reihe(k, ANGRIFF)}</div><small>Ohne Ball</small><div>${reihe(k, ABWEHR.filter(q => q[0] !== 'chip'))}</div>` : `<div>${nr}${reihe(k, (l => l === 'ruhe' ? RUHE : l === 'warte' ? ABWEHR.filter(q => q[0] === 'l1') : l === 'ball' || l === 'elf' ? ANGRIFF : ABWEHR.filter(q => q[0] !== 'chip'))(lage(m.seats[i])))}</div>`; }).join('') + (klingt() ? '' : '<small>Für Ton einmal klicken oder eine Taste auf der Tastatur drücken.</small>');
     if (w !== legTxt) { legTxt = w; (pau ? $('#leg2') : $('#leg')).innerHTML = w; (pau ? $('#leg') : $('#leg2')).innerHTML = ''; }
   }
   /** Vibration: wer = Nummer des Menschen; ohne Angabe spüren es alle */
@@ -377,8 +386,8 @@ function start() {
     if (shake > .002) { cam.position.y += (Math.random() - .5) * shake; shake *= Math.exp(-dt * 9); } cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   function elferInput(now: number) {
-    const P = m.pen!, live = !menu && !paused && P.mine && !P.duell && P.phase === 'ziel'; let c = 0; m.seats.forEach((s, k) => { c = Math.max(c, laden(now, k, P.phase === 'ziel' && s === P.sa, 900, pow => P.shoot(pow), () => {})); }); balken(c); schrift(0); for (const p of m.pl) p.charge = 0;
-    if (halbSeite[0] || halbSeite[1]) { halbSeite.fill(0); document.querySelectorAll<HTMLElement>('.halb [data-b]').forEach(e => { e.textContent = LAB[e.dataset.b as Btn][0]; }); }
+    const P = m.pen!, live = !menu && !paused && P.mine && !P.duell && P.phase === 'ziel'; let c = 0; m.seats.forEach((s, k) => { c = Math.max(c, laden(now, k, P.phase === 'ziel' && s === P.sa, 900, pow => P.shoot(pow), () => {})); }); balken(c); schrift('#btn', 'elf'); for (const p of m.pl) p.charge = 0;
+    if (zwei) { schrift('#fl', 'elf'); schrift('#fr', 'elf'); }
     const ring = P.guard && P.phase === 'flug' && P.t > .02 + (m.level.save - .5) * .1, on = !menu && (live || ring); kreuz.visible = on; if (on) { const q = live ? P.aim : P.target, r = live ? Math.max(.17, P.spread(c) + .1) : .3 + Math.max(0, .1 - P.t) * 4; kreuz.position.set(PITCH.x + (live ? -.1 : .05), q.y, q.z); kreuz1.scale.setScalar(r); kreuz0.scale.setScalar(live ? .5 : .9); (kreuz1.material as THREE.MeshBasicMaterial).color.set(live ? c > .82 ? '#ff5a3c' : '#ffd23a' : '#ff5a3c'); }
   }
   function elferUi() {
@@ -393,18 +402,21 @@ function start() {
   // Tipps im ersten Spiel: verschwinden, sobald man es gemacht hat
   const touch = matchMedia('(pointer:coarse)').matches, TIPS: [string, () => boolean, () => boolean][] = [
     [touch ? 'Daumen links aufs Bild: laufen' : 'Pfeiltasten oder WASD: laufen', () => true, () => Math.hypot(input.x, input.z) > .5],
+    ...(touch ? [['Stick weit ziehen: Sprint!', () => m.owner === m.ctl && !input.mitPad, () => !!m.seats[0].weit && m.attacking] as [string, () => boolean, () => boolean]] : []),
     ['PASS: flach zum Mitspieler', () => m.owner === m.ctl, () => input.held.pass && m.attacking],
-    ['SHOOT halten, loslassen: Schuss!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.shoot && m.attacking],
-    ['POKE: Ball wegspitzeln', () => m.owner?.team === 1 && !m.owner.gk, () => input.held.shoot && !m.attacking],
-    ['CHIP, dann SHOOT: Fallrückzieher!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.chip && m.attacking],
+    ['FLACH halten, loslassen: Schuss!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.shoot && m.attacking],
+    ['HOCH zielt unter die Latte: nicht bis Rot!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.high && m.attacking],
+    ['STEIL: Pass in den freien Raum', () => m.owner === m.ctl, () => input.held.thru && m.attacking],
+    ['KLAUEN: Ball wegspitzeln', () => m.owner?.team === 1 && !m.owner.gk, () => input.held.shoot && !m.attacking],
+    ['FLANKE, dann HOCH: Fallrückzieher!', () => m.owner === m.ctl && m.ctl.p.x > 2, () => input.held.chip && m.attacking],
     ['TRICK schräg vorbei: Übersteiger!', () => nearFoe('step'), () => input.held.trick && m.attacking],
     ['TRICK auf ihn zu: Tunnel!', () => nearFoe('tunnel') || nearFoe('lob'), () => input.held.trick && m.attacking]];
   function chance(s = m.seats[0]) { const o = m.owner; if (!o || o !== s.ctl || o.gk || o.trickCd > 0 || m.auto) return null; const h = Math.hypot(s.stick.x, s.stick.z) > .25, c = m.trickFor(o, h ? s.stick.x : Math.sin(o.head), h ? s.stick.z : Math.cos(o.head)); return c.foe ? c : null; }
   function nearFoe(k: string) { return chance()?.k === k; }
   let tip = load('tipps', 0, TIPS.length), tipT = 0, tipOn = 0;
   function tips(dt: number) {
-    if (m.mode === 'pen') { const P = m.pen!, t = menu || paused ? '' : P.phase === 'fertig' ? '' : P.duell ? P.phase === 'los' || P.phase === 'ziel' && !staerke ? `Spieler ${m.seats.indexOf(P.sa!) + 1} schießt: Ecke halten, SHOOT. Spieler ${m.seats.indexOf(P.sk!) + 1} hält.` : '' : zwei && P.phase === 'los' ? `Spieler ${m.seats.indexOf((P.sa ?? P.sk)!) + 1} ${P.sa ? 'schießt' : 'hält'}` : P.guard ? 'Halten: Stick in die Ecke!' : P.mine && !staerke && P.phase === 'ziel' && P.res[0].length < 2 ? 'Stick zielt, SHOOT halten: Kraft' : ''; if (t) text('#tip', taste(t)); $('#tip').className = t ? 'paper on' : ''; return; }
-    if (m.still && m.still.act < 0 && !zwei && !menu && !paused && !inReplay && m.mode === 'play' && m.human(m.still.who)) { if (m.still.t > .9) { text('#tip', taste(m.still.k === 'ecke' ? 'Stick zielt, CHIP flankt, PASS kurz' : 'Stick zielt, PASS wirft, CHIP wirft weit')); $('#tip').className = 'paper on'; } else $('#tip').className = ''; return; }
+    if (m.mode === 'pen') { const P = m.pen!, t = menu || paused ? '' : P.phase === 'fertig' ? '' : P.duell ? P.phase === 'los' || P.phase === 'ziel' && !staerke ? `Spieler ${m.seats.indexOf(P.sa!) + 1} schießt: Ecke halten, SCHUSS. Spieler ${m.seats.indexOf(P.sk!) + 1} hält.` : '' : zwei && P.phase === 'los' ? `Spieler ${m.seats.indexOf((P.sa ?? P.sk)!) + 1} ${P.sa ? 'schießt' : 'hält'}` : P.guard ? 'Halten: Stick in die Ecke!' : P.mine && !staerke && P.phase === 'ziel' && P.res[0].length < 2 ? 'Stick zielt, SCHUSS halten: Kraft' : ''; if (t) text('#tip', taste(t)); $('#tip').className = t ? 'paper on' : ''; return; }
+    if (m.still && m.still.act < 0 && !zwei && !menu && !paused && !inReplay && m.mode === 'play' && m.human(m.still.who)) { if (m.still.t > .9) { text('#tip', taste(m.still.k === 'ecke' ? 'Stick zielt, WEIT flankt, PASS kurz' : 'Stick zielt, PASS wirft kurz, WEIT wirft weit')); $('#tip').className = 'paper on'; } else $('#tip').className = ''; return; }
     const el = $('#tip'), q = TIPS[tip], live = !!q && !zwei && !menu && !paused && m.mode === 'play' && !inReplay; if (!live) { el.className = ''; return; }
     tipT += dt; if (tipT < .8) { el.className = ''; return; } if (q[1]()) tipOn = 1.2; else tipOn -= dt; const on = tipOn > 0; if (on) { text('#tip', taste(q[0])); el.className = 'paper on'; } else el.className = '';
     if (tipT > 1.6 && q[2]() || tipT > 25) { tip++; tipT = 0; tipOn = 0; store('tipps', tip); el.className = ''; }

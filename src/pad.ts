@@ -14,17 +14,19 @@ export function stand(g: Gamepad): Stand {
   }
   const weg = (x: number, z: number) => Math.hypot(x, z) > .18; let x = weg(a(0), a(1)) ? a(0) : 0, z = weg(a(0), a(1)) ? a(1) : 0; x += +b[15] - +b[14]; z += +b[13] - +b[12]; return { x, z, rx, rz, b };
 }
-export type Taste = 'pass' | 'shoot' | 'chip' | 'thru' | 'dash' | 'trick' | 'l1' | 'start';
+export type Taste = 'pass' | 'shoot' | 'chip' | 'thru' | 'high' | 'dash' | 'trick' | 'l1' | 'start';
 const WORT: Record<Marke, Record<Taste, string>> = {
-  ps: { pass: 'Kreuz', shoot: 'Kreis', chip: 'Viereck', thru: 'Dreieck', dash: 'R2', trick: 'R1', l1: 'L1', start: 'Options' },
-  xbox: { pass: 'A', shoot: 'B', chip: 'X', thru: 'Y', dash: 'RT', trick: 'RB', l1: 'LB', start: 'Menü' },
-  pad: { pass: 'Unten', shoot: 'Rechts', chip: 'Links', thru: 'Oben', dash: 'R2', trick: 'R1', l1: 'L1', start: 'Start' } };
+  ps: { pass: 'Kreuz', shoot: 'Kreis', chip: 'Viereck', thru: 'Dreieck', high: 'L2', dash: 'R2', trick: 'R1', l1: 'L1', start: 'Options' },
+  xbox: { pass: 'A', shoot: 'B', chip: 'X', thru: 'Y', high: 'LT', dash: 'RT', trick: 'RB', l1: 'LB', start: 'Menü' },
+  pad: { pass: 'Unten', shoot: 'Rechts', chip: 'Links', thru: 'Oben', high: 'L2', dash: 'R2', trick: 'R1', l1: 'L1', start: 'Start' } };
 export const wort = (k: Marke, t: Taste) => WORT[k][t];
 const FORM: Partial<Record<Taste, string>> = { pass: '<path d="M7 7l10 10M17 7L7 17"/>', shoot: '<circle cx="12" cy="12" r="6"/>', chip: '<path d="M7 7h10v10H7z"/>', thru: '<path d="M12 6l6.500 11h-13z"/>' };
 /** Zeichen der Taste, so wie sie auf dem Controller steht */
 export const zeichen = (k: Marke, t: Taste) => { const f = FORM[t]; return `<i class="tz ${k} ${t}" role="img" aria-label="${WORT[k][t]}">${!f ? WORT[k][t] : k === 'ps' ? `<svg viewBox="0 0 24 24">${f}</svg>` : k === 'xbox' ? WORT[k][t] : `<svg viewBox="0 0 24 24" class="kr">${[[12, 5.5, 'thru'], [18.5, 12, 'shoot'], [12, 18.5, 'pass'], [5.5, 12, 'chip']].map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r="${n === t ? 4 : 1.6}"/>`).join('')}</svg>`}</i>`; };
-export const ANGRIFF: [Taste, string][] = [['pass', 'Pass'], ['shoot', 'Schuss'], ['thru', 'Steilpass'], ['chip', 'Hoher Ball'], ['trick', 'Trick'], ['dash', 'Sprint']];
-export const ABWEHR: [Taste, string][] = [['pass', 'Pressing'], ['shoot', 'Spitzeln'], ['thru', 'Grätsche'], ['chip', 'Wechseln'], ['l1', 'Wechseln'], ['dash', 'Sprint']];
+export const ANGRIFF: [Taste, string][] = [['pass', 'Pass'], ['thru', 'Steilpass'], ['chip', 'Flanke'], ['shoot', 'Flachschuss'], ['high', 'Hochschuss'], ['trick', 'Trick'], ['dash', 'Sprint']];
+export const ABWEHR: [Taste, string][] = [['pass', 'Hilfe holen'], ['shoot', 'Ball klauen'], ['thru', 'Grätsche'], ['chip', 'Wechseln'], ['l1', 'Wechseln'], ['dash', 'Sprint']];
+/** Ball ruht oder liegt beim eigenen Torwart: nur Pässe */
+export const RUHE: [Taste, string][] = [['pass', 'Pass'], ['chip', 'Weit']];
 export const reihe = (k: Marke, l: [Taste, string][]) => l.map(([t, n]) => `<span>${zeichen(k, t)}${n}</span>`).join('');
 
 /** Nächster Knopf in eine Richtung: erst was gegenüberliegt, dann was nah ist */
