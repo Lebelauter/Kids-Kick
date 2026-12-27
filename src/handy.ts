@@ -1,5 +1,5 @@
 // Handys als Gamepads, Seite Tablet: Code zeigen, Code vom Handy lesen, danach sieht das Spiel jedes Handy als gewöhnlichen Controller.
-import jsQR from 'jsqr'; import { KNOEPFE, LANG, auspacken, beschreiben, dranbleiben, leitung, marke, packen, qr, type Bild, type Leitung, type Post } from './funk';
+import jsQR from 'jsqr'; import { KNOEPFE, LANG, befund, klemmt, auspacken, beschreiben, dranbleiben, leitung, marke, packen, qr, type Bild, type Leitung, type Post } from './funk';
 export const HANDY = 'Handy-Gamepad';
 type Knopf = { pressed: boolean; touched: boolean; value: number };
 export class Handy {
@@ -25,9 +25,10 @@ export class Handy {
   private weg() { if (!this.connected) return; this.connected = false; this.maske = 0; this.weit = false; this.axes.fill(0); this.offen.fill(0); for (const b of this.buttons) { b.pressed = b.touched = false; b.value = 0; } this.melde(this, false); }
   schluss() { this.weg(); this.l.pc.close(); }
 }
-export type Stufe = 'kamera' | 'warte' | 'verbinde' | 'da' | 'keine-kamera' | 'fehler' | 'alt';
+export type Stufe = 'kamera' | 'warte' | 'verbinde' | 'geduld' | 'erlaube' | 'gesperrt' | 'da' | 'keine-kamera' | 'fehler' | 'alt';
 export class Funk {
-  handys: Handy[] = []; private strom: MediaStream | null = null; private l: Leitung | null = null; private lauf = 0; private vorn = true;
+  handys: Handy[] = []; private strom: MediaStream | null = null; private l: Leitung | null = null; private lauf = 0; private vorn = true; private letzte: RTCPeerConnection | null = null;
+  befund = () => this.letzte && this.letzte.signalingState !== 'closed' ? befund(this.letzte, 'Tablet') : Promise.resolve('');
   /** los: gehört zur laufenden Kopplung; sagt, was gerade passiert */
   constructor(private film: HTMLVideoElement, private sag: (s: Stufe, svg?: string) => void) {}
   static geht = () => self === top && isSecureContext && !!navigator.mediaDevices?.getUserMedia && 'RTCPeerConnection' in window;
@@ -40,10 +41,10 @@ export class Funk {
   /** Kopplung beginnen. Erst die Kamera: mit ihrer Erlaubnis nennt der Browser auch die echte Adresse im WLAN */
   async start(adresse: string) {
     this.stopp(); const n = ++this.lauf; this.sag('kamera'); try { await this.kamera(); } catch { if (n === this.lauf) this.sag('keine-kamera'); return; } if (n !== this.lauf) return this.aus();
-    const l = this.l = leitung(); let sdp: string, code: string; try { sdp = await beschreiben(l.pc); code = packen(sdp, 0); } catch { if (n === this.lauf) { this.stopp(); this.sag('fehler'); } return; } if (n !== this.lauf) return;
+    const l = this.l = leitung(); this.letzte = l.pc; let sdp: string, code: string; try { sdp = await beschreiben(l.pc); code = packen(sdp, 0); } catch { if (n === this.lauf) { this.stopp(); this.sag('fehler'); } return; } if (n !== this.lauf) return;
     this.sag('warte', qr(adresse + '#', code)); await this.zeigFilm(); const antwort = await this.suchen(n, marke(sdp)); if (!antwort || n !== this.lauf) return; this.sag('verbinde'); this.aus();
     const alt = this.handys.findIndex(h => !h.connected), index = alt >= 0 ? this.handys[alt].index : 100 + this.handys.length, h = new Handy(index, l, this.melde); if (alt >= 0) { this.handys[alt].schluss(); this.handys[alt] = h; } else this.handys.push(h); this.l = null;
-    try { await l.pc.setRemoteDescription({ type: 'answer', sdp: antwort.sdp }); dranbleiben(l.pc, antwort.kand); } catch {} for (let i = 0; i < 150 && !h.connected; i++) { await new Promise(r => setTimeout(r, 100)); if (n !== this.lauf) return; } this.sag(h.connected ? 'da' : 'fehler');
+    try { await l.pc.setRemoteDescription({ type: 'answer', sdp: antwort.sdp }); dranbleiben(l.pc, antwort.kand); } catch {} for (let i = 0; i < 450 && !h.connected; i++) { await new Promise(r => setTimeout(r, 100)); if (n !== this.lauf) return; if (i % 10 === 9 && !h.connected) { const k = await klemmt(l.pc); if (n !== this.lauf) return; if (!h.connected) this.sag(k === 'prompt' ? 'erlaube' : k ? 'gesperrt' : i > 60 ? 'geduld' : 'verbinde'); } } this.sag(h.connected ? 'da' : 'fehler');
   }
   /** Kamerabild absuchen, bis der Code vom Handy darin steht */
   private async suchen(n: number, zu: number) {

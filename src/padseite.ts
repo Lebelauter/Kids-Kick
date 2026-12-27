@@ -1,6 +1,6 @@
 // Handys als Gamepads, Seite Handy: Code vom Tablet lesen (steht in der Adresse), Antwort zeigen, danach Stick und Knöpfe.
-import { Daumen } from './input'; import { KNOEPFE, LANG, auspacken, beschreiben, dranbleiben, leitung, marke, packen, qr, type Bild, type Post } from './funk';
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T, zeig = (s: 'start' | 'code' | 'pad') => { for (const q of ['start', 'code', 'pad']) $('#' + q).hidden = q !== s; };
+import { Daumen } from './input'; import { KNOEPFE, LANG, auspacken, befund, erreicht, netz, beschreiben, dranbleiben, leitung, marke, packen, qr, type Bild, type Post } from './funk';
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T, zeig = (s: 'start' | 'frage' | 'code' | 'pad') => { for (const q of ['start', 'frage', 'code', 'pad']) $('#' + q).hidden = q !== s; };
 const PLATZ = ['thru', 'dash', 'high', 'chip', 'trick', 'pass', 'shoot'], runter = new Map<string, number>(), zahl = KNOEPFE.map(() => 0); let bild: Bild | null = null, frisch = 0, senden = () => {}, an = false, wach: WakeLockSentinel | null = null;
 const st = new Daumen($('#stick'), $('#knob'), $('#zone'), () => {}); let x = 0, z = 0, weit = false;
 const druck = (b: string, k: number) => { runter.set(b, k); zahl[k] = zahl[k] + 1 & 255; $(`[data-b=${b}]`).classList.add('down'); senden(); }, los = (b: string) => { if (!runter.delete(b)) return; $(`[data-b=${b}]`).classList.remove('down'); senden(); };
@@ -19,7 +19,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) void
 async function verbinden() {
   const ziffern = location.hash.slice(1); if (!ziffern) return zeig('start'); const o = auspacken(ziffern, 'offer'); if (!o || !('RTCPeerConnection' in window)) { text('#st', o ? 'Dieser Browser kann das leider nicht. Öffne den Link in Chrome oder Samsung Internet.' : 'Der Code ist unvollständig. Scanne ihn bitte noch einmal vom Tablet.'); return zeig('start'); }
   history.replaceState(null, '', location.pathname); const l = leitung(); let sdp: string; try { await l.pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); sdp = await beschreiben(l.pc); $('#qr').innerHTML = qr('', packen(sdp, marke(o.sdp))); } catch { text('#st', 'Kein WLAN gefunden. Verbinde das Handy mit demselben WLAN wie das Tablet und scanne noch einmal.'); return zeig('start'); }
-  zeig('code'); void wecken(); dranbleiben(l.pc, o.kand); let nr = 0, stumm = 0, letzte = 0;
+  void wecken(); let weiter = false; $('#fw').onclick = () => { weiter = true; }; $('#fb').onclick = () => { for (const candidate of o.kand) l.pc.addIceCandidate({ candidate: candidate.replace(/^candidate:\S+/, () => 'candidate:' + (1 + (Math.random() * 1e9 | 0))), sdpMid: '0' }).catch(() => {}); };
+  // Ohne Erlaubnis fürs lokale Netzwerk sucht der Browser gar nicht erst: die klären, dann den Code zeigen
+  for (let i = 0; i < 25 && !erreicht(l.pc); i++) await new Promise(r => setTimeout(r, 100));
+  for (let i = 0; !weiter && !erreicht(l.pc); i++) {
+    const k = await netz(); if (k !== 'prompt' && k !== 'denied') { if (i) { $('#fb').click(); for (let j = 0; j < 30 && !erreicht(l.pc); j++) await new Promise(r => setTimeout(r, 100)); } break; }
+    text('#ft', k === 'prompt' ? 'Das Handy muss Geräte im lokalen Netzwerk finden dürfen, sonst erreicht es dein Tablet nicht. Tippe bei der Frage auf „Zulassen“.' : 'Der Browser sperrt das lokale Netzwerk. Tippe oben neben der Adresse auf das Symbol, dann auf Berechtigungen, und erlaube „Lokales Netzwerk“. Danach geht es hier von selbst weiter.'); $('#fb').hidden = k !== 'prompt'; zeig('frage'); await new Promise(r => setTimeout(r, 300));
+  }
+  zeig('code'); dranbleiben(l.pc, o.kand); const seit = performance.now(), info = setInterval(async () => { if (an) return clearInterval(info); if (performance.now() - seit > (erreicht(l.pc) ? 25000 : 4000)) text('#pi', await befund(l.pc, 'Handy')); }, 2000); let nr = 0, stumm = 0, letzte = 0;
   const raus = (tschuess = false) => { if (l.hin.readyState !== 'open' || l.hin.bufferedAmount > 2000) return; const d = new Uint8Array(LANG); nr = nr + 1 & 65535; let m = 0; if (!document.hidden) for (const k of runter.values()) m |= 1 << k; d.set([nr >> 8, nr & 255, Math.round(x * 127) & 255, Math.round(z * 127) & 255, +weit | (tschuess ? 2 : 0), m >> 8, m & 255, ...zahl]); try { l.hin.send(d); } catch {} letzte = performance.now(); };
   senden = () => raus(document.hidden); setInterval(() => { pruef(); if (performance.now() - letzte > 40) raus(document.hidden); if (an) { const weg = performance.now() - stumm > 3500; document.body.classList.toggle('stumm', weg); } }, 50);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { for (const b of [...runter.keys()]) los(b); st.los(); x = z = 0; weit = false; } raus(document.hidden); }); addEventListener('pagehide', () => raus(true));
