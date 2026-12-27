@@ -50,7 +50,7 @@ export class Player {
   slide = -1; poke = -1; pokeCd = 0; dive = 0; diveT = -1; diveV = 0; diveY = 0; react = 0; slip = 1; hold = 0; hit = false;
   leadA = 0; touch = 0; had = false; ownT = 0; charge = 0; kick: Tritt | null = null;
   want = { x: 0, z: 0, sprint: false }; air: Air | null = null; airWill = false; spot = new V3(); fast = false; thinkT = rand() * .2; accX = 0; accZ = 0; call = 0; run = 0; /** rückt gerade nach: läuft etwas schneller und wird nicht müde */ nach = 0;
-  /** Jubel: Treffpunkt, Blickrichtung und Tempo (setzt jubel.ts) */ fest: { x: number; z: number; head: number; v: number } | null = null;
+  /** Jubel: Treffpunkt, Blickrichtung und Tempo (setzt jubel.ts) */ fest: { x: number; z: number; head: number; v: number; /** wie stark es zum Ziel zieht */ zug: number; /** getragen oder gedreht: genau dort stehen */ fix: boolean } | null = null;
   trick: Trick | null = null; trickCd = 0; fooled = 0; learn = 0; past: { foe: Player; side: number; dx: number; dz: number; t: number } | null = null;
   /** Fähigkeiten: Abstand zum Durchschnitt (−2 bis +2) und besondere Stärke (−1 = keine) */
   k = [0, 0, 0, 0, 0, 0]; stark = -1;
@@ -71,7 +71,7 @@ export type StillArt = 'einwurf' | 'ecke' | 'abstoss';
 export interface Still { k: 'einwurf' | 'ecke'; who: Player; x: number; z: number; sx: number; sz: number; t: number; warte: number; act: number; b: 'pass' | 'thru' | 'chip'; m: Player | null }
 /** So lange darf ein Mensch den Ball in den Händen halten, dann wirft der Torwart selbst ab */
 export const TORWART_ZEIT = 8;
-const AUS_T = .8, JUBEL_T = 5.1, WURF = .3, ANLAUF = .24;
+const AUS_T = .8, JUBEL_T = 7.2, WURF = .3, ANLAUF = .24;
 /** Ein Mensch am Spiel: wen er steuert und was er drückt */
 export class Seat {
   ctl!: Player; stick = { x: 0, z: 0 }; /** Stick weit hinausgezogen: Sprint mit Ball */ weit = false; held: Record<Btn, boolean> = { shoot: false, high: false, pass: false, thru: false, chip: false, dash: false, trick: false }; swapT = 0;
@@ -380,7 +380,7 @@ export class Match {
     this.clock += dt;
     for (const p of this.pl) this.move(p, dt, live);
     if (live && !this.still && !this.owner && this.ball.p.y > .4) for (const p of this.pl) if (!p.air && this.wantsAir(p)) { const a = this.airChance(p); if (a) { const h = this.seat(p); if (h) a.hoch = h.buf ? h.buf.b === 'high' : h.held.high; a.pow = h ? h.buf?.b === 'shoot' || h.buf?.b === 'high' ? h.buf.pow : Math.max(.35, p.charge) : .45 + rand() * .3; a.pow = Math.max(.3, Math.min(a.pow, .85)); p.air = a; p.airWill = false; p.poke = p.slide = -1; if (h) h.buf = null; } }
-    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const a = this.pl[i], c = this.pl[j], dx = c.p.x - a.p.x, dz = c.p.z - a.p.z, d = Math.hypot(dx, dz); if (d < .62 && d > 1e-4 && !(a.fest && c.fest)) { const k = (.62 - d) / d * .5; a.p.x -= dx * k; a.p.z -= dz * k; c.p.x += dx * k; c.p.z += dz * k; } }
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const a = this.pl[i], c = this.pl[j], dx = c.p.x - a.p.x, dz = c.p.z - a.p.z, d = Math.hypot(dx, dz); const nah = a.fest && c.fest; if (nah && a.team === c.team ? d < .36 && d > 1e-4 : d < .62 && d > 1e-4) { const k = ((nah && a.team === c.team ? .36 : .62) - d) / d * (nah ? .3 : .5), f = a.fest?.fix && c.fest?.fix ? 0 : 1, ka = nah && a.fest!.fix ? 0 : k * f, kc = nah && c.fest!.fix ? 0 : k * f; a.p.x -= dx * ka; a.p.z -= dz * ka; c.p.x += dx * kc; c.p.z += dz * kc; } }
     if (live && this.still) this.stillStep(dt); else if (live) { this.possess(dt); this.tackles(dt); }
     for (const p of this.pl) if (p.kick) { const k = p.kick; k.t += dt; if (!k.done && k.t >= (k.pass ? TREFF.pass : TREFF.schuss)) { k.done = true; if (live && this.owner === p) { if (k.pass) this.pass(p, k.pass.m, k.pass.k); else { this.strike(p, k.pow, k.tz, null, k.hoch); k.dir = Math.atan2(b.v.x, b.v.z); } } } if (k.t > (k.pass ? .24 : .36)) p.kick = null; }
     for (const p of this.pl) if (p.wurf) this.wurfSchritt(p, dt, live && !this.still);
@@ -419,7 +419,8 @@ export class Match {
 
   /** Jubel: zum Treffpunkt laufen, weich ankommen, dann in die verlangte Richtung schauen */
   private feiern(p: Player, F: NonNullable<Player['fest']>, dt: number) {
-    const dx = F.x - p.p.x, dz = F.z - p.p.z, d = Math.hypot(dx, dz), v = Math.min(F.v, d * 5), tx = (d > 1e-3 ? dx / d * v : 0) - p.v.x, tz = (d > 1e-3 ? dz / d * v : 0) - p.v.z, tl = Math.hypot(tx, tz), k = Math.min(1, 26 * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt * .5, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt * .5, dt * 14); p.p.x += p.v.x * dt; p.p.z += p.v.z * dt; p.head += wrap((d > .7 && p.speed > .5 ? Math.atan2(p.v.x, p.v.z) : F.head) - p.head) * Math.min(1, dt * 9);
+    if (F.fix) { const k = 1 - Math.exp(-dt * 24); p.p.x += (F.x - p.p.x) * k; p.p.z += (F.z - p.p.z) * k; p.v.set(0, 0, 0); p.accX = p.accZ = 0; p.head += wrap(F.head - p.head) * k; return; }
+    const dx = F.x - p.p.x, dz = F.z - p.p.z, d = Math.hypot(dx, dz), v = Math.min(F.v, d * F.zug), tx = (d > 1e-3 ? dx / d * v : 0) - p.v.x, tz = (d > 1e-3 ? dz / d * v : 0) - p.v.z, tl = Math.hypot(tx, tz), k = Math.min(1, 24 * dt / Math.max(tl, 1e-4)); p.v.x += tx * k; p.v.z += tz * k; p.accX = lerp(p.accX, tx * k / dt * .5, dt * 14); p.accZ = lerp(p.accZ, tz * k / dt * .5, dt * 14); p.p.x += p.v.x * dt; p.p.z += p.v.z * dt; p.head += wrap((d > .7 && p.speed > .5 ? Math.atan2(p.v.x, p.v.z) : F.head) - p.head) * Math.min(1, dt * 9);
   }
   private gain(p: Player) {
     const b = this.ball; if (this.target && this.passer?.team === p.team && this.passer !== p) this.stats.ok[p.team]++;
