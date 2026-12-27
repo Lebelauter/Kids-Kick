@@ -53,3 +53,5 @@ export const grasMat = (ground: string, hoehe: string) => new THREE.ShaderMateri
   fragmentShader: `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }` });
 export type Life = { dry?: THREE.Object3D[]; walkers?: { k: Kid }[]; flocken?(an: boolean): void; publikum?: boolean; update(dt: number, ball: THREE.Vector3, people: { p: THREE.Vector3 }[], party: boolean, quiet: boolean): void };
 export const tools = { col, box, cyl, ball, norm, clusterInto, leafMesh, greens };
+/** Maschendraht aus der Nähe, aus der Ferne ein feiner Schleier */
+export const draht = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `varying vec2 q; void main(){ vec4 w=modelMatrix*vec4(position,1.); q=vec2(abs(normal.x)>.5?w.z:w.x,w.y); gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `uniform vec3 tl, ts; varying vec2 q; void main(){ vec2 p=vec2(q.x+q.y,q.x-q.y)*5.5, f=abs(fract(p)-.5), w=fwidth(p); float aa=max(w.x,w.y), l=max(smoothstep(.5-.05-aa,.5-.02,f.x),smoothstep(.5-.05-aa,.5-.02,f.y)); gl_FragColor=vec4(vec3(.60,.68,.68)*mix(ts,tl,.5),mix(l,.16,smoothstep(.25,.7,aa))*.62); }` });

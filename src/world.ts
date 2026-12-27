@@ -1,11 +1,12 @@
 // Wiese, Gras, Bäume, Straße, Häuser, Bänke, Auto, Himmel
 import * as THREE from 'three';
-import { U, COMMON, GROUND, WATER, TREES, paint, flatShadow } from './paint';
+import { U, PLACES, LIGA, COMMON, GROUND, WATER, TREES, paint, flatShadow } from './paint';
 import { facades, rnd, rr } from './textures';
 import { Kid, Look } from './kid';
 import { buildLife } from './life';
 import { tools, grasMat, type Life } from './teile';
 import { buildYard } from './yard';
+import { buildBolz } from './bolz';
 import { buildStrand, buildWinter, buildStadion } from './orte';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -108,6 +109,9 @@ export function buildWorld(root: THREE.Scene) {
   type Ort = { group: THREE.Group; fans: Kid[]; life: Life; mask: THREE.Texture };
   const orte: (Ort | undefined)[] = [{ group: scene, fans, life: buildLife(scene, car(0, 0, '#c9483c').map(norm)) as Life, mask: U.mask.value }];
   const bauen = [null, () => buildYard(root, fc, looks), () => buildStrand(root), () => buildWinter(root, fc), () => buildStadion(root, fc, gg)] as (null | (() => Ort))[];
-  const world = { group: scene, grass: gg, fans, life: orte[0]!.life, place(i: number) { const p = orte[i] ??= bauen[i]!(); orte.forEach((o, k) => { if (o) o.group.visible = k === i; }); U.mask.value = p.mask; world.fans = p.fans; world.group = p.group; world.life = p.life; } };
+  for (let i = LIGA; i < PLACES.length; i++) bauen[i] = () => buildBolz(root, gg, i);
+  // Von den Liga-Plätzen bleiben nur die letzten drei im Grafikspeicher
+  let zuletzt: number[] = []; const weg = (k: number) => { const o = orte[k]!; root.remove(o.group); o.mask.dispose(); o.fans.forEach(f => f.weg()); o.group.traverse(q => { const m = q as THREE.Mesh; if (m.geometry && m.geometry !== gg) m.geometry.dispose(); if (m.material) for (const e of [m.material].flat() as THREE.ShaderMaterial[]) { for (const u of Object.values(e.uniforms ?? {})) if (u.value?.userData?.eigen) u.value.dispose(); e.dispose(); } }); orte[k] = undefined; };
+  const world = { group: scene, grass: gg, fans, life: orte[0]!.life, place(i: number) { if (i >= LIGA) { zuletzt = [i, ...zuletzt.filter(k => k !== i)]; for (const k of zuletzt.splice(3)) weg(k); } const p = orte[i] ??= bauen[i]!(); orte.forEach((o, k) => { if (o) o.group.visible = k === i; }); U.mask.value = p.mask; world.fans = p.fans; world.group = p.group; world.life = p.life; } };
   return world;
 }

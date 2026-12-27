@@ -3,7 +3,7 @@ import { U, WET, puddle, PITCH, PLACES, setPitch, MOODS, setMood, initPaint, pai
 import { buildWorld } from './world';
 import { Goal } from './goal';
 import { Rain, umbrella } from './rain';
-import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, KANN, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
+import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, kleid, KANN, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
 import { gemerkt, merke, type Spielstand } from './merken';
@@ -13,6 +13,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Replay } from './replay';
 import { WERTE, STARK, SUMME, summe, punkt as geben, groesse } from './koennen';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
+import { Liga, VEREINE, TAGE, paarungen, schnitt } from './liga';
+import PLAETZE from '../bilder/plaetze.webp?inline'; import LIGAKINDER from '../bilder/liga.webp?inline';
 import { sfx, klingt, unlock, tonAn, setTon, setKulisse, von, musicOn, setMusic, setMood as soundMood, setRain, sleep, measure } from './sound';
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
@@ -86,7 +88,7 @@ function start() {
   const applyMood = () => { const q = setMood(mood); post.uniforms.glow.value.set(...q.glow); $('#sky').dataset.m = '' + mood; }; applyMood();
   $('#sky').onclick = () => { mood = (mood + 1) % 4; store('mood', mood); applyMood(); optUi(); toast(MOODS[mood].name); };
   const STAUB = { wiese: cols.grass, pflaster: ['#d9c7a6', '#b8a68c', '#efe0c0'], sand: ['#f0d6a4', '#d9b27c', '#fbe9c4'], schnee: ['#ffffff', '#cfe0f2', '#eef5fc'] }, WETTER = ['Trocken', 'Regen']; let nass = 0;
-  function setOrt(i: number) { if (i === ort) return; ort = i; setKulisse(i); setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = STAUB[PITCH.boden]; WETTER[1] = PITCH.schnee ? 'Schneefall' : 'Regen'; focus.set(0, 0, 0); }
+  function setOrt(i: number) { if (i === ort) return; ort = i; setKulisse(PLACES[i].klang ?? i); setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = STAUB[PITCH.boden]; WETTER[1] = PITCH.schnee ? 'Schneefall' : 'Regen'; focus.set(0, 0, 0); }
   const OPT: Record<string, [string[], () => number, (v: number) => void]> = {
     platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(nass); menu = true; m.replays = false; m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
     wetter: [WETTER, () => nass, v => { store('regen', v); setRegen(v); }],
@@ -112,7 +114,7 @@ function start() {
     const L = world.life; L.dry?.forEach(o => o.visible = !v); if (!v && !world.group.userData.shades) return;
     const S: THREE.Object3D[] = world.group.userData.shades ??= [...world.fans.map((f, i) => { const u = umbrella(i); u.position.y -= .12; f.root.add(u); return u; }), ...(L.walkers ?? []).map((w, i) => { const u = umbrella(i + 1); u.position.y += .32; w.k.root.add(u); return u; })]; S.forEach(u => u.visible = !!v);
   }
-  const optUi = () => document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => { const o = OPT[e.dataset.o!]; e.querySelector('b')!.textContent = o[0][o[1]()]; }), tonUi = () => { $('#snd').classList.toggle('no', !tonAn); $('#mus').classList.toggle('no', !musicOn); $('#snd').setAttribute('aria-pressed', String(tonAn)); $('#mus').setAttribute('aria-pressed', String(musicOn)); };
+  const optUi = () => { $('#ortb b').textContent = PLACES[load('platz', 0, PLACES.length - 1)].name; document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => { const o = OPT[e.dataset.o!]; e.querySelector('b')!.textContent = o[0][o[1]()]; }); }, tonUi = () => { $('#snd').classList.toggle('no', !tonAn); $('#mus').classList.toggle('no', !musicOn); $('#snd').setAttribute('aria-pressed', String(tonAn)); $('#mus').setAttribute('aria-pressed', String(musicOn)); };
   document.querySelectorAll<HTMLElement>('[data-o]').forEach(e => e.onclick = () => { unlock(); const o = OPT[e.dataset.o!]; o[2]((o[1]() + 1) % o[0].length); optUi(); tonUi(); sfx.click(); }); optUi(); tonUi();
   const text = (q: string, t: string) => { const e = $(q); if (e.textContent !== t) e.textContent = t; };
   const toast = (t: string, c = '') => { const e = $('#toast'); e.textContent = t; e.className = ''; void e.offsetWidth; e.className = 'on ' + c; };
@@ -120,7 +122,7 @@ function start() {
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
   // ---------- Karten: Startseite, Neues Spiel, Einstellungen, Hilfe, Pause und Endstand, Turnier, zu zweit
-  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
+  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
   function geh(s: Seite) { auf = s; for (const q of SEITEN) $('#' + q).hidden = q !== s; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu'); }
   document.querySelectorAll<HTMLElement>('[data-geh]').forEach(e => e.onclick = () => { unlock(); sfx.click(); const z = e.dataset.geh as Seite | ''; if (z) { davor = auf; $('#vh').hidden = true; geh(z); } else davor === 'main' ? startseite() : geh(davor); });
   const uhr = (t: number) => { const q = Math.ceil(t); return `${q / 60 | 0}:${String(q % 60).padStart(2, '0')}`; };
@@ -129,60 +131,89 @@ function start() {
   const cupStand = () => { const s = gemerkt('lauf'); return s && s.r === cup.r && s.lost === cup.lost ? s : null; };
   function startseite() {
     const f = gemerkt('frei'), c = cupStand(); shelf(); $('#weiter').hidden = !f; if (f) text('#weiter small', `Gegen Orange: ${wieSteht(f)}`);
-    $('#cupf').hidden = !c && !cup.running; text('#cupf small', `${cup.team.runde} gegen ${cup.team.name}${c ? ': ' + wieSteht(c) : ''}`); const b = ['#weiter', '#cupf', '#neub'].map(q => $(q)), erst = b.find(e => !e.hidden); b.forEach(e => e.classList.toggle('haupt', e === erst)); geh('main');
+    $('#cupf').hidden = !c && !cup.running; text('#cupf small', `${cup.team.runde} gegen ${cup.team.name}${c ? ': ' + wieSteht(c) : ''}`); const l = ligaStand(); $('#ligaf').hidden = !l && !liga.running; text('#ligaf small', liga.fertig ? `Saison ${liga.saison}: Platz ${liga.platz}` : `${liga.tag + 1}. Spieltag, ${l ? wieSteht(l) : 'Platz ' + liga.platz}`); text('#cupf span', $('#ligaf').hidden ? 'Turnier fortsetzen' : 'Turnier'); text('#ligaf span', $('#cupf').hidden ? 'Liga fortsetzen' : 'Liga'); const b = ['#weiter', '#cupf', '#ligaf', '#neub'].map(q => $(q)), erst = b.find(e => !e.hidden); b.forEach(e => e.classList.toggle('haupt', e === erst)); geh('main');
   }
   /** Pause (weiter = wahr) oder Endstand */
-  const card = (title: string, sub: string, weiter = false) => { text('#pau h1', title); text('#sub', sub); goalList(); $('#go').hidden = $('#pp').hidden = !weiter; $('#raus small').hidden = !weiter || !!zwei; const n = $('#noch'); n.hidden = weiter && (cup.on || !!zwei); n.classList.toggle('haupt', !weiter); n.textContent = weiter ? 'Neu starten' : zwei ? 'Revanche!' : 'Nochmal!'; geh('pau'); };
+  const card = (title: string, sub: string, weiter = false) => { text('#pau h1', title); text('#sub', sub); goalList(); $('#go').hidden = $('#pp').hidden = !weiter; $('#raus small').hidden = !weiter || !!zwei; const n = $('#noch'); n.hidden = weiter && (cup.on || liga.on || !!zwei); n.classList.toggle('haupt', !weiter); n.textContent = weiter ? 'Neu starten' : zwei ? 'Revanche!' : 'Nochmal!'; geh('pau'); };
   const hideCard = () => { $('#card').hidden = true; document.body.classList.remove('menu'); };
   const levelUi = () => document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(+e.dataset.l! === level))); levelUi();
   document.querySelectorAll<HTMLElement>('[data-l]').forEach(e => e.onclick = () => { level = +e.dataset.l!; levelUi(); store('level', level); });
   // ---------- Turnier
-  const cup = new Cup(); let foe: Team = FREUNDE, cere = -1;
+  const cup = new Cup(), liga = new Liga(); let foe: Team = FREUNDE, cere = -1;
   let mein = lesen((() => { try { return localStorage.getItem('kk-team'); } catch { return null; } })()), punkte = ['#35c4b5', '#ff7a54'], ed = -2, edT = 0, edX = 0, ruck = 0; // ed: Umkleide, -2 zu, -1 Trikot, 0..3 Kind
   const an: string[] = [];
   const dress = (i: number, l: Look) => { const w = JSON.stringify(l); if (an[i] === w) return; an[i] = w; const o = kids[i], alt = o.root, neu = new Kid(l, true); neu.root.position.copy(alt.position); neu.root.rotation.copy(alt.rotation); neu.root.visible = alt.visible; neu.t = o.t; neu.cheer = o.cheer; o.weg(); scene.remove(alt); kids[i] = neu; scene.add(neu.root); };
   function setFoe(t: Team) { // Trikots, Namen und Farben beider Teams
-    foe = t; const k = einkleiden(mein, t); k.looks.forEach((l, i) => { dress(i, l); const [w, st] = i < 4 ? [mein.kinder[i].werte, mein.kinder[i].stark] : KANN[l.typ!]; m.koennen(i, w, st); kids[i].setMass(groesse([...w], st)); NAMES[i] = i < 4 ? mein.kinder[i].name : t.names[i - 4]; }); punkte = [k.ichPunkt, k.foePunkt];
+    foe = t; const k = einkleiden(mein, t); k.looks.forEach((l, i) => { dress(i, l); const [w, st] = i < 4 ? [mein.kinder[i].werte, mein.kinder[i].stark] : k.kann[i - 4]; m.koennen(i, w, st); kids[i].setMass(groesse([...w], st)); NAMES[i] = i < 4 ? mein.kinder[i].name : t.names[i - 4]; }); punkte = [k.ichPunkt, k.foePunkt];
     const st = document.documentElement.style; st.setProperty('--foe', k.foe); st.setProperty('--me', k.ich); text('#gs i', mein.name.toUpperCase()); text('#gs i:last-child', t.kurz);
   }
   const cupSvg = (c: string, d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5H2.5c0 5 2 7 5 7M18 5h3.5c0 5-2 7-5 7" fill="none" stroke="${d}" stroke-width="2.2"/><path d="M5.500 2.500h13c0 8-2 12-5 13v3h3.500v3H7v-3h3.500v-3c-3-1-5-5-5-13z" fill="${c}" stroke="#22303f" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
-  const shelf = () => { const e = $('#pokale'); e.hidden = !cup.won.some(n => n); e.innerHTML = cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
+  const SCHALE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#d7e0e8" stroke="#22303f" stroke-width="1.7"/><circle cx="12" cy="12" r="6.6" fill="#ffc52e" stroke="#8b9aa8" stroke-width="1.4"/><path d="M12 7.6l1.4 2.8 3 .4-2.200 2.100.5 3-2.700-1.400-2.700 1.400.5-3-2.200-2.100 3-.4z" fill="#fff"/></svg>`;
+  const shelf = () => { const e = $('#pokale'); e.hidden = ![...cup.won, liga.titel[0]].some(n => n); e.innerHTML = (liga.titel[0] ? `<span title="Meister">${SCHALE}${liga.titel[0]}</span>` : '') + cup.won.map((n, i) => n ? `<span title="${MEDAL[i].name}">${cupSvg(MEDAL[i].c, MEDAL[i].d)}${n}</span>` : '').join(''); };
   /** Spielstand festhalten: beim Pausieren, Verlassen und alle paar Sekunden. Zu zweit nicht, da gehören die Geräte dazu */
   function sichern() {
-    if (menu || zwei || m.auto) return; const p = cup.on ? 'lauf' : 'frei', P = m.pen; if (m.mode === 'end') return merke(p, null);
-    merke(p, { v: 1, lv: cup.on ? 0 : level, ort, mood, regen: nass, r: cup.on ? cup.r : 0, lost: cup.on ? cup.lost : 0, score: [...m.score], time: Math.max(0, m.time), tore: m.log.map(g => ({ ...g, who: g.who ? g.who.id : -1 })), stats: m.stats, elfer: P && { res: P.res, team: P.phase === 'fertig' && !P.over ? 1 - P.team : P.team }, nurElf });
+    if (menu || zwei || m.auto) return; const p = cup.on ? 'lauf' : liga.on ? 'liga' : 'frei', P = m.pen; if (m.mode === 'end') return merke(p, null);
+    merke(p, { v: 1, lv: cup.on || liga.on ? 0 : level, ort, mood, regen: nass, r: cup.on ? cup.r : liga.on ? liga.tag : 0, lost: cup.on ? cup.lost : liga.on ? liga.saison % 100 : 0, score: [...m.score], time: Math.max(0, m.time), tore: m.log.map(g => ({ ...g, who: g.who ? g.who.id : -1 })), stats: m.stats, elfer: P && { res: P.res, team: P.phase === 'fertig' && !P.over ? 1 - P.team : P.team }, nurElf });
   }
-  function fortsetzen(p: 'frei' | 'lauf') { const s = p === 'lauf' ? cupStand() : gemerkt(p); if (!s) return startseite(); zwei = 0; cup.on = p === 'lauf'; if (cup.on) kickoff(cup.team.lv, cup.team, s.nurElf, s); else { level = s.lv; levelUi(); kickoff(level, FREUNDE, s.nurElf, s); } }
+  function fortsetzen(p: 'frei' | 'lauf' | 'liga') { const s = p === 'lauf' ? cupStand() : p === 'liga' ? ligaStand() : gemerkt(p); if (!s) return startseite(); zwei = 0; cup.on = p === 'lauf'; liga.on = p === 'liga'; if (liga.on) { const t = liga.team(); kickoff(t.lv, t, false, s); } else if (cup.on) kickoff(cup.team.lv, cup.team, s.nurElf, s); else { level = s.lv; levelUi(); kickoff(level, FREUNDE, s.nurElf, s); } }
   addEventListener('pagehide', sichern); let merkT = 0;
-  function kickoff(lv: number, t: Team, elfer = false, stand?: Spielstand) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); lagen.clear(); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); setOrt(cup.on ? t.ort : stand?.ort ?? load('platz', 0, PLACES.length - 1)); mood = cup.on ? t.mood : stand?.mood ?? load('mood', 1, 3); setRegen(cup.on ? t.regen : stand?.regen ?? load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; merkT = 0; m.start(lv, zwei); focus.set(0, 0, 0); if (stand) m.weiter(stand); else if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!m.pen) { sfx.whistle(1); toast(stand ? 'Weiter geht’s!' : cup.on ? t.runde + '!' : 'Anstoß!'); } }
+  function kickoff(lv: number, t: Team, elfer = false, stand?: Spielstand) { unlock(); if (zwei && !womit.every(d => wahl().includes(d))) geraete(); nurElf = elfer; menu = paused = false; void wecken(); legT = 0; cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); input.zuteilen(...(zwei ? echte() : ['alles', 'aus'] as [Dev, Dev])); lagen.clear(); document.body.classList.toggle('zwei', !!zwei); document.body.classList.toggle('finger', !!zwei && !input.pulte.some(p => p.dev === 'touch')); document.body.classList.toggle('halb2', input.pulte[0].dev === 'fl'); setFoe(t); const fest = cup.on || liga.on; m.remis = liga.on; setOrt(fest ? t.ort : stand?.ort ?? load('platz', 0, PLACES.length - 1)); mood = fest ? t.mood : stand?.mood ?? load('mood', 1, 3); setRegen(fest ? t.regen : stand?.regen ?? load('regen', 0, 1)); optUi(); rep.clear(); m.replays = true; merkT = 0; m.start(lv, zwei); focus.set(0, 0, 0); if (stand) m.weiter(stand); else if (elfer) m.penalties(); $('#goal').className = ''; hideCard(); if (!m.pen) { sfx.whistle(1); toast(stand ? 'Weiter geht’s!' : fest ? t.runde + '!' : 'Anstoß!'); } }
   function cupCard(title: string, sub: string, go: string) {
     text('#cupc h1', title); text('#cups', sub); $('#baum').innerHTML = CUP.map((t, i) => `<li class="${i < cup.r ? 'ok' : i === cup.r ? 'jetzt' : ''}" style="--f:${t.farbe}"><i></i><span><small>${t.runde}${t.ort ? ' · ' + PLACES[t.ort].name : ''}${t.regen ? PLACES[t.ort].schnee ? ' · Schneefall' : ' · Regen' : ''}</small>${t.name}${i === cup.r ? `<small>${LEVELS[t.lv].art} · Star: ${t.names[3]}, ${STARK[KANN[einkleiden(mein, t).looks[7].typ!][1]][0]}</small>` : ''}</span><b>${i < cup.r ? cup.res[i] : i === cup.r ? 'Jetzt' : ''}</b></li>`).join('');
     text('#cupgo', go); $('#cupneu').hidden = !cup.running && !cupStand(); text('#cupm', `Im Moment winkt ${MEDAL[Math.min(2, cup.lost)].name}.`); $('#cupp').innerHTML = cupSvg(MEDAL[Math.min(2, cup.lost)].c, MEDAL[Math.min(2, cup.lost)].d); geh('cupc');
   }
   const cupIntro = () => { const c = cupStand(); cupCard('Bolzplatz-Cup', c ? `Angefangen gegen ${cup.team.name}: ${wieSteht(c)}` : cup.running ? `Als Nächstes: ${cup.team.name}` : 'Sechs Siege auf fünf Plätzen bis zum Pokal. Verlierst du, gibt es eine Revanche, aber Gold ist dann weg.', c ? 'Weiterspielen' : 'Anstoß!'); };
-  function home() { sichern(); void wach?.release().catch(() => {}); wach = null; cup.on = false; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; startseite(); }
-  let nurElf = false; $('#new').onclick = () => { cup.on = false; zwei = 0; kickoff(level, FREUNDE); }; $('#noch').onclick = () => kickoff(level, FREUNDE, nurElf);
+  function home() { sichern(); void wach?.release().catch(() => {}); wach = null; cup.on = liga.on = false; siegArt = 'cup'; zwei = 0; input.zuteilen('alles', 'aus'); document.body.classList.remove('zwei', 'finger', 'halb2'); cere = -1; trophy.visible = false; document.body.classList.remove('sieg'); if (inReplay) stopReplay(); rep.clear(); menu = true; paused = false; setFoe(FREUNDE); mood = load('mood', 1, 3); applyMood(); optUi(); m.replays = false; m.log = []; setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); m.demo(); $('#goal').className = ''; startseite(); }
+  let nurElf = false; $('#new').onclick = () => { cup.on = liga.on = false; zwei = 0; kickoff(level, FREUNDE); }; $('#noch').onclick = () => kickoff(level, FREUNDE, nurElf);
   $('#weiter').onclick = () => fortsetzen('frei'); $('#cupf').onclick = () => { unlock(); sfx.click(); if (cupStand()) return fortsetzen('lauf'); zurueck = 'main'; cupIntro(); }; $('#neub').onclick = () => { unlock(); sfx.click(); geh('neu'); }; $('#neuz').onclick = () => { sfx.click(); startseite(); };
   let zurueck: Seite = 'main'; // wohin „Zurück“ aus Turnier und zu zweit führt
   $('#raus').onclick = () => { sfx.click(); home(); };
-  $('#elfb').onclick = () => { cup.on = false; zwei = 0; kickoff(level, FREUNDE, true); };
+  $('#elfb').onclick = () => { cup.on = liga.on = false; zwei = 0; kickoff(level, FREUNDE, true); };
   $('#teamb').onclick = () => { unlock(); sfx.click(); home(); umkleide(-1); };
   $('#cupb').onclick = () => { unlock(); sfx.click(); zurueck = 'neu'; cupIntro(); }; $('#cupz').onclick = () => { sfx.click(); const z = zurueck; zurueck = 'main'; home(); geh(z); }; $('#cupneu').onclick = () => { sfx.click(); cup.reset(); merke('lauf', null); cupIntro(); };
-  $('#cupgo').onclick = () => { if (cupStand()) return fortsetzen('lauf'); cup.on = true; zwei = 0; kickoff(cup.team.lv, cup.team); };
-  $('#nochmal').onclick = () => { sfx.click(); home(); cupIntro(); }; $('#heim').onclick = () => { sfx.click(); home(); };
+  $('#cupgo').onclick = () => { if (cupStand()) return fortsetzen('lauf'); cup.on = true; liga.on = false; zwei = 0; kickoff(cup.team.lv, cup.team); };
+  $('#nochmal').onclick = () => { sfx.click(); const l = siegArt === 'liga'; home(); l ? ligaIntro() : cupIntro(); }; $('#heim').onclick = () => { sfx.click(); home(); };
   function cupEnd(a: number, b: number) {
     const t = cup.team, w = cup.result(a, b, m.pen ? ' n. E.' : ''); if (w === 'pokal') return ceremony();
     if (w === 'weiter') { sfx.fanfare(); cupCard(cup.team.runde + '!', `${a} : ${b} gegen ${t.name}. Jetzt wartet: ${cup.team.name}`, 'Anstoß!'); } else cupCard('Knapp daneben', `${a} : ${b} gegen ${t.name}. Kopf hoch, ihr dürft noch mal ran!`, 'Revanche!');
   }
+  // ---------- Liga
+  let siegArt: 'cup' | 'liga' = 'cup', loeschen = false, vonV: Seite = 'liga'; const DE = document.documentElement.style; DE.setProperty('--plaetze', `url(${PLAETZE})`); DE.setProperty('--kinder', `url(${LIGAKINDER})`);
+  const pb = (e: HTMLElement, i: number) => e.style.backgroundPosition = `${i % 3 * 50}% ${(i / 3 | 0) * 25}%`, vName = (i: number) => i ? VEREINE[i - 1].name : mein.name;
+  const ligaStand = () => { const s = gemerkt('liga'); return s && !liga.fertig && s.r === liga.tag && s.lost === liga.saison % 100 ? s : null; };
+  /** Tabelle und nächstes Spiel; nach = gerade gespielt, dann mit den anderen Ergebnissen */
+  function ligaCard(title: string, sub: string, nach = false) {
+    const t = liga.team(), s = ligaStand(), { gegner } = liga.spiel, ende = liga.fertig; loeschen = false; text('#liga h1', title); text('#ligas', sub); text('#ligago', ende ? 'Neue Saison' : s ? 'Weiterspielen' : 'Anstoß!'); $('#liganeu').hidden = ende || !liga.running && !s; text('#liganeu', 'Neu beginnen'); $('#ligag').hidden = ende;
+    pb($('#ligag .pb'), t.ort); $('#ligag').style.setProperty('--f', t.farbe); const k = $('#ligag').querySelectorAll('small'); k[0].textContent = `${liga.tag + 1}. Spieltag, ${t.runde}`; text('#ligag b', t.name); k[1].textContent = `${PLACES[t.ort].name}${t.regen ? ', Regen' : ''}. ${LEVELS[t.lv].art}`;
+    const u = $('#lerg'); u.hidden = !nach; if (nach) u.innerHTML = paarungen(liga.tag - 1, liga.saison).slice(1).map(([a, b], i) => `<li><span>${vName(a)}</span><b>${liga.erg[liga.tag - 1][i + 1].join(' : ')}</b><span>${vName(b)}</span></li>`).join('');
+    $('#tab').replaceChildren(...liga.tabelle().map((z, i) => { const b = document.createElement('button'), f = z.i ? VEREINE[z.i - 1].farbe : FARBEN[mein.trikot][1], c = (k: string, v: string | number, tag = 'span') => { const e = document.createElement(tag); if (k) e.className = k; e.textContent = String(v); return e; }; b.className = z.i ? !ende && z.i === gegner ? 'geg' : '' : 'ich'; b.style.setProperty('--f', String(f)); b.append(c('', i + 1, 'b'), c('', '', 'i'), c('nm', vName(z.i)), c('sp', z.sp), c('tr', `${z.t}:${z.g}`), c('', z.p, 'b')); b.setAttribute('aria-label', `Platz ${i + 1}: ${vName(z.i)}, ${z.p} Punkte`); b.onclick = () => { sfx.click(); if (z.i) verein(z.i); }; return b; })); geh('liga');
+  }
+  const ligaIntro = () => { const s = ligaStand(); ligaCard(liga.fertig ? `Saison ${liga.saison}` : 'Bolzplatz-Liga', liga.fertig ? `Geschafft! Ihr seid auf Platz ${liga.platz}.` : s ? `Angefangen: ${wieSteht(s)}` : liga.running ? `Saison ${liga.saison}, ihr seid auf Platz ${liga.platz}` : `Saison ${liga.saison}: zehn Teams, jedes auf seinem eigenen Bolzplatz, mit Hin- und Rückspiel. Tippe ein Team an, um es kennenzulernen.`); };
+  function verein(i: number) {
+    const v = VEREINE[i - 1], w = schnitt(v); $('#verein').style.setProperty('--f', v.farbe); pb($('#verein .pb'), v.ort); text('#verein h1', v.name); text('#vt', v.text); $('#vs').innerHTML = `<span><b>Zu Hause</b> ${PLACES[v.ort].name}</span><span><b>Stark</b> ${v.stark}</span><span><b class="sw">Schwach</b> ${v.schwach}</span>`;
+    $('#vw').innerHTML = WERTE.map(([n], j) => `<span>${n}</span><u style="--w:${Math.round(w[j] * 20)}%;--c:${w[j] >= 3.8 ? '#4fb06a' : w[j] <= 2.1 ? '#e8694a' : '#ffc931'}"></u>`).join('');
+    $('#vk').innerHTML = v.eigene.map((e, j) => { const n = (i - 1) * 4 + j; return `<div><i style="background-position:${n % 6 * 20}% ${(n / 6 | 0) * 20}%"></i><span><b>${e.name}</b><small>${j ? 'Nummer ' + e.nr : 'Im Tor'}<br>${STARK[e.stark][0]}</small></span></div>`; }).join(''); geh('verein');
+  }
+  function ligaEnd(a: number, b: number) {
+    const t = liga.team(), alt = liga.running ? liga.platz : 0; liga.spielen(a, b); merke('liga', null); const p = liga.platz; if (a > b) sfx.fanfare();
+    if (liga.fertig && p < 4) { siegArt = 'liga'; return ceremony(MEDAL[p - 1], ['Meister!', 'Vizemeister!', 'Dritter Platz!'][p - 1], `Saison ${liga.saison}: ${liga.tabelle()[p - 1].p} Punkte. ${['Der Bolzplatz steht kopf!', 'Ganz knapp dran!', 'Das gibt einen Pokal!'][p - 1]}`, 'Zur Tabelle'); }
+    ligaCard(a > b ? 'Gewonnen!' : a === b ? 'Unentschieden' : 'Verloren', `${a} : ${b} gegen ${t.name}. ${liga.fertig ? `Die Saison ist vorbei, ihr seid Platz ${p}.` : alt && p < alt ? `Ihr klettert auf Platz ${p}!` : `Ihr seid auf Platz ${p}.`}`, true);
+  }
+  $('#ligab').onclick = () => { unlock(); sfx.click(); zurueck = 'neu'; ligaIntro(); }; $('#ligaf').onclick = () => { unlock(); sfx.click(); if (ligaStand()) return fortsetzen('liga'); zurueck = 'main'; ligaIntro(); }; $('#ligag').onclick = () => { sfx.click(); verein(liga.spiel.gegner); }; $('#vz').onclick = () => { sfx.click(); geh('liga'); };
+  $('#ligaz').onclick = () => { sfx.click(); const z = zurueck; zurueck = 'main'; home(); geh(z); }; $('#liganeu').onclick = () => { sfx.click(); if (!loeschen) { loeschen = true; return text('#liganeu', 'Wirklich alles?'); } liga.neu(); merke('liga', null); ligaIntro(); };
+  $('#ligago').onclick = () => { if (ligaStand()) return fortsetzen('liga'); if (liga.fertig) { sfx.click(); liga.neu(); return ligaIntro(); } liga.on = true; cup.on = false; zwei = 0; const t = liga.team(); kickoff(t.lv, t); };
+  // Platz aussuchen: kleine Bilder aller Plätze
+  $('#orte').append(...PLACES.map((q, i) => { const b = document.createElement('button'), e = document.createElement('i'); e.className = 'pb'; pb(e, i); b.dataset.p = String(i); b.append(e, q.name); b.onclick = () => { sfx.click(); OPT.platz[2](i); optUi(); geh('neu'); }; return b; }));
+  $('#ortb').onclick = () => { unlock(); sfx.click(); document.querySelectorAll<HTMLElement>('#orte button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === ort))); geh('ort'); }; $('#ortz').onclick = () => { sfx.click(); geh('neu'); };
   // Pokal: gedrehter Kelch mit zwei Henkeln und Stern
   const trophy = new THREE.Group(); trophy.visible = false; scene.add(trophy);
-  function ceremony() {
-    const q = MEDAL[cup.medal]; for (const c of [...trophy.children] as THREE.Mesh[]) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); trophy.remove(c); }
+  function ceremony(q = MEDAL[cup.medal], titel = q.name + 'pokal!', satz = q.text, knopf = 'Neues Turnier') {
+    for (const c of [...trophy.children] as THREE.Mesh[]) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); trophy.remove(c); }
     const tint = (g: THREE.BufferGeometry, c: string) => { const n = (g.index ? g.toNonIndexed() : g), k = new THREE.Color(c); n.deleteAttribute('uv'); n.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n.attributes.position.count }, () => [k.r, k.g, k.b]).flat(), 3)); return n; };
     const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .028 : .065, a = i * Math.PI / 5; star[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
     const g = mergeGeometries([tint(new THREE.LatheGeometry([[0, .13], [.035, .13], [.03, .2], [.045, .23], [.11, .27], [.165, .36], [.185, .5], [.2, .52], [.185, .53], [.165, .5], [.13, .36], [0, .3]].map(([x, y]) => new THREE.Vector2(x, y)), 26), q.c), tint(new THREE.CylinderGeometry(.1, .125, .13, 20).translate(0, .065, 0), '#4a2f2a'), ...[1, -1].map(s => tint(new THREE.TorusGeometry(.085, .017, 8, 18, Math.PI * 1.15).rotateZ(-Math.PI * .57).scale(s, 1.1, 1).translate(s * .165, .4, 0), q.d)), tint(new THREE.ExtrudeGeometry(star, { depth: .02, bevelEnabled: false }).translate(0, .41, .165), '#fff6d8')])!;
     trophy.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexColors: true, side: THREE.DoubleSide, vertexShader: `varying vec3 n, c, v; void main(){ c=color; n=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); v=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `varying vec3 n, c, v; void main(){ vec3 q=normalize(n); if(dot(q,v)<0.) q=-q; float l=dot(q,normalize(vec3(-.5,.7,.6))), b=smoothstep(-.1,.0,l)*.5+smoothstep(.5,.6,l)*.5, s=smoothstep(.93,.95,dot(q,normalize(normalize(vec3(-.5,.7,.6))+v))); gl_FragColor=vec4(mix(c*vec3(.62,.55,.62),c*1.06,b)+s*.5,1.); }` })), new THREE.Mesh(g, flatShadow())); trophy.children.forEach(c => c.frustumCulled = false); trophy.visible = true; cere = 0; for (const p of m.pl) { p.air = null; p.slide = p.diveT = -1; p.fall = 0; }
-    $('#goal').className = ''; $('#toast').className = ''; document.body.classList.add('sieg'); text('#sieg h1', q.name + 'pokal!'); text('#siegt', q.text); sfx.fanfare(); sfx.goal(true); buzz([60, 40, 60, 40, 200]);
+    $('#goal').className = ''; $('#toast').className = ''; document.body.classList.add('sieg'); text('#sieg h1', titel); text('#siegt', satz); text('#nochmal', knopf); sfx.fanfare(); sfx.goal(true); buzz([60, 40, 60, 40, 200]);
   }
   const hL = new V3(), hR = new V3();
   function ceremonyTick(dt: number) { // Mannschaft jubelt am Mittelkreis, das vorderste Kind hält den Pokal
@@ -228,7 +259,7 @@ function start() {
       else if (e.t === 'goal' && !menu) { $('#goal').className = 'on' + (m.scorer ? ' o' : ''); text('#gw', goalText(m.log[m.log.length - 1])); text('#gs span', `${m.score[0]} – ${m.score[1]}`); sfx.goal(m.scorer === 0 || zwei === 1); buzz(m.scorer && zwei !== 1 ? 60 : [40, 50, 40, 50, 120]); focus.set(clamp(m.pl[m.scorer * 4 + 3].p.x, -14, 14), 0, 0); }
       else if (e.t === 'elfer' && e.pow) { sfx.whistle(2); toast('Elfmeterschießen!'); rep.clear(); }
       else if (e.t === 'elfer') { const o = e.who!.team ? 'o' : ''; if (e.ok) { sfx.goal(!e.who!.team || zwei === 1); toast('Tor!', o); buzz(e.who!.team ? 40 : [40, 40, 90]); } else if (!['Parade!', 'Alu!'].includes($('#toast').textContent!) || !$('#toast').className) { sfx.ooh(); toast('Daneben!', o); } }
-      else if (e.t === 'end' && !menu) { sichern(); sfx.whistle(3); sfx.klatschen(5, 4, .3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; schluss = .9; if (cup.on) { nachher = () => { if (cere < 0) cupEnd(a, b); }; return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; nachher = () => card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }
+      else if (e.t === 'end' && !menu) { sichern(); sfx.whistle(3); sfx.klatschen(5, 4, .3); const [a, b] = m.final, s = m.stats, ne = m.pen ? ' n. E.' : ''; $('#goal').className = ''; schluss = .9; if (cup.on) { nachher = () => { if (cere < 0) cupEnd(a, b); }; return; } if (liga.on) { nachher = () => { if (cere < 0) ligaEnd(a, b); }; return; } const pc = (t: number) => s.pass[t] ? Math.round(s.ok[t] / s.pass[t] * 100) : 0; nachher = () => card(zwei === 1 ? (a > b ? mein.name : foe.name) + ' gewinnt!' : a > b ? 'Gewonnen!' : 'Verloren', m.pen && !m.score[0] && !m.score[1] ? `Elfmeterschießen ${a} : ${b}` : `${a} : ${b}${ne} · Schüsse ${s.shot[0]} : ${s.shot[1]} · Passquote ${pc(0)} % : ${pc(1)} % · Tricks ${s.trick[0]} : ${s.trick[1]}`); }
     }
   }
   // ---------- Camcorder
@@ -299,7 +330,7 @@ function start() {
   document.querySelectorAll<HTMLElement>('[data-art]').forEach(e => e.onclick = () => { art = +e.dataset.art! as 1 | 2; store('duo', art); sfx.click(); duoUi(); });
   [0, 1].forEach(i => $(`#d${i}`).onclick = () => { sfx.click(); const W = wahl(); let k = W.indexOf(womit[i]); for (let n = 0; n < W.length; n++) { k = (k + 1) % W.length; if (W[k][0] !== 'g' || W[k] !== womit[1 - i]) break; } womit[i] = W[k]; selbst = true; duoUi(); });
   const duoOffen = () => !$('#duo').hidden && !$('#card').hidden;
-  const duoStart = (elfer: boolean) => { geraete(); zwei = art; cup.on = false; kickoff(level, FREUNDE, elfer); }; $('#dug').onclick = () => duoStart(false); $('#due').onclick = () => duoStart(true);
+  const duoStart = (elfer: boolean) => { geraete(); zwei = art; cup.on = liga.on = false; kickoff(level, FREUNDE, elfer); }; $('#dug').onclick = () => duoStart(false); $('#due').onclick = () => duoStart(true);
   addEventListener('gamepadconnected', e => { if (zwei && !menu || zwei && paused) { const da = input.gamepads.map(g => 'g' + g.index), neu = 'g' + e.gamepad.index; if (!input.pulte.some(p => p.dev === neu)) { const k = input.pulte.findIndex(p => p.dev[0] === 'g' && !da.includes(p.dev)); if (k >= 0) { const a = input.pulte.map(p => p.dev) as [Dev, Dev]; a[k] = womit[k] = neu as Dev; input.zuteilen(...a); } } } // andere Nummer nach dem Wiederverbinden
     if (duoOffen()) duoUi(); else if (paused && /ist weg/.test($('#sub').textContent!)) text('#sub', padName(e.gamepad) + ' ist wieder da.'); });
   addEventListener('gamepaddisconnected', e => { if (duoOffen()) duoUi(); else if (!menu && (zwei ? input.pulte.some(p => p.dev === 'g' + e.gamepad.index) : input.mitPad && input.letztes === e.gamepad.index)) { if (!paused) pause(); text('#sub', padName(e.gamepad) + ' ist weg. Wieder verbinden, dann weiter.'); } });
@@ -310,14 +341,14 @@ function start() {
   // ---------- Controller: Menüs, Tastenhilfe, Vibration
   const seite = () => !$('#umk').hidden ? $('#umk') : !$('#card').hidden ? $('#card') : document.body.classList.contains('sieg') ? $('#sieg') : null;
   const sichtbar = (e: Element | null): e is HTMLElement => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const start0 = (s: HTMLElement) => ['#ut [aria-pressed=true]', '#dug', '#cupgo', '#go', '#noch', '#weiter', '#cupf', '#neub', '#new', '#ein .fertig', '#hil .fertig', '#nochmal'].map(q => s.querySelector(q)).find(sichtbar);
+  const start0 = (s: HTMLElement) => ['#ut [aria-pressed=true]', '#dug', '#cupgo', '#ligago', '#vz', '#orte [aria-pressed=true]', '#go', '#noch', '#weiter', '#cupf', '#ligaf', '#neub', '#new', '#ein .fertig', '#hil .fertig', '#nochmal'].map(q => s.querySelector(q)).find(sichtbar);
   const zeige = (e?: HTMLElement | null) => { e?.focus({ preventScroll: true }); e?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   let navT = 9, navS = 'karte'; function navTick(dt = 0) { const s = seite(), wo = inReplay ? 'rep' : s ? 'karte' : ''; navT += dt; if (wo !== navS) { navS = wo; navT = 0; } if (!input.mitPad) return; const a = document.activeElement; if (s && !(s.contains(a) && sichtbar(a))) { const e = start0(s); auf === 'hil' && s.id === 'card' ? e?.focus({ preventScroll: true }) : zeige(e); } else if (!s && a instanceof HTMLElement && a !== document.body) a.blur(); }
   input.onNav = (a: Nav) => {
     const drin = a === 'ok' || a === 'zurück'; if (inReplay && !paused) { if (drin && navT > .6) skip(); return drin; } const s = seite(); if (!s) return false; navTick(); if (drin && !paused && navT < .6) return true; // wer beim Abpfiff noch Tasten drückt, soll nichts auslösen
     const jetzt = document.activeElement as HTMLElement;
     if (a === 'ok') { if (jetzt.matches('button')) jetzt.click(); }
-    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
+    else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#ligaz', '#ortz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
     else if (a === 'vor' || a === 'davor') { if (s.id === 'umk') { const t = [...document.querySelectorAll<HTMLElement>('#ut button')], i = (ed + 1 + (a === 'vor' ? 1 : 4)) % 5; t[i].click(); zeige(t[i]); } }
     else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } else if (z) (s.id === 'umk' ? $('#uf') : s).scrollBy({ top: z * 160, behavior: 'smooth' }); }
     return true;
@@ -462,7 +493,7 @@ function start() {
   }
 
   // ---------- Hauptschleife
-  function draw() { R.info.reset(); U.reflOn.value = +(WET.on && q > 0); if (U.reflOn.value) rain.mirror(R, cam); R.setRenderTarget(rt); R.clear(); R.render(scene, cam); R.setRenderTarget(null); R.render(ps, pc); }
+  function draw() { const zaun = world.group.userData.fang as THREE.Object3D[] | undefined; if (zaun) zaun.forEach((z, i) => z.visible = (i ? 1 : -1) * cam.position.x < PITCH.wx + .7); R.info.reset(); U.reflOn.value = +(WET.on && q > 0); if (U.reflOn.value) rain.mirror(R, cam); R.setRenderTarget(rt); R.clear(); R.render(scene, cam); R.setRenderTarget(null); R.render(ps, pc); }
   const ib = new V3(), ip = new V3(), ax = new V3(), dq = new THREE.Quaternion(), M = new THREE.Matrix4(), sc = new V3(), eq = new THREE.Quaternion(), ee = new THREE.Euler(); const STEP = 1 / 120; let acc = 0, last = performance.now(), frame = 0;
   function tick(now: number, forced = 0) {
     const raw = forced || Math.min(.1, (now - last) / 1000); last = now; const dt = Math.min(raw, .05); frame++;
@@ -520,7 +551,7 @@ function start() {
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite();
-  (window as any).__g = { V3, PITCH, scene, m, kids, rep, cup, cups: CUP, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  (window as any).__g = { V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

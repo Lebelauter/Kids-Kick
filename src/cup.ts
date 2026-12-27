@@ -1,5 +1,6 @@
 // Turnier: drei Runden, Gegner mit eigenen Farben, Pokal je nach Zahl der Niederlagen. Rechnet nur, zeichnet nichts.
-export interface Team { name: string; kurz: string; runde: string; farbe: string; ort: number; regen: number; mood: number; lv: number; names: string[]; /** Lieblingsaufstellung, erstes Kind im Tor */ kinder: number[]; kit: { shirt: string; trim: string; shorts: string; socks: string }; gk: { shirt: string; shorts: string } }
+import type { Gegner } from './liga';
+export interface Team { /** eigene Kinder (Liga) */ eigene?: Gegner[]; muster?: number; name: string; kurz: string; runde: string; farbe: string; ort: number; regen: number; mood: number; lv: number; names: string[]; /** Lieblingsaufstellung, erstes Kind im Tor */ kinder: number[]; kit: { shirt: string; trim: string; shorts: string; socks: string }; gk: { shirt: string; shorts: string } }
 export const FREUNDE: Team = { name: 'Orange', kurz: 'ORANGE', runde: '', farbe: '#ec5a3a', ort: 0, regen: 0, mood: 1, lv: 1, names: ['Sam', 'Jona', 'Mika', 'Charlie'], kinder: [3, 1, 5, 9], kit: { shirt: '#e9512f', trim: '#fff0d6', shorts: '#4a2f3a', socks: '#fff0d6' }, gk: { shirt: '#7d4a8c', shorts: '#33284a' } };
 export const CUP: Team[] = [
   { name: 'Wilde Wespen', kurz: 'WESPEN', runde: 'Auftaktspiel', farbe: '#d99a12', ort: 0, regen: 0, mood: 1, lv: 3, names: ['Bo', 'Summi', 'Alex', 'Honey'], kinder: [7, 2, 6, 4], kit: { shirt: '#f4b81f', trim: '#2b2730', shorts: '#2b2730', socks: '#f4b81f' }, gk: { shirt: '#3a3640', shorts: '#f4b81f' } },

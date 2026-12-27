@@ -9,12 +9,12 @@ const mal = (c: RGB, f: number): RGB => [Math.min(1, c[0] * f), Math.min(1, c[1]
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const helle = (c: RGB) => c[0] * .3 + c[1] * .59 + c[2] * .11;
 
-export type Stil = 'wild' | 'zopf' | 'afro' | 'bob' | 'kurz' | 'lang' | 'zoepfe' | 'kappe' | 'locken' | 'wellen' | 'tief';
-export interface Look { typ?: number; kopf?: number; skin: string; hair: string; style: Stil; muster?: number; nr?: number; nrFarbe?: string; extra?: number; zweit?: string; shirt: string; trim: string; shorts: string; socks: string; shoes: string }
+export type Stil = 'wild' | 'zopf' | 'afro' | 'bob' | 'kurz' | 'lang' | 'zoepfe' | 'kappe' | 'locken' | 'wellen' | 'tief' | 'dutt' | 'iro' | 'stoppel' | 'pilz' | 'muetze';
+export interface Look { typ?: number; /** Abweichungen vom Gesicht des Typs */ gs?: Partial<Gesicht>; /** Körperbau, 1 = normal */ breit?: number; kopf?: number; skin: string; hair: string; style: Stil; muster?: number; nr?: number; nrFarbe?: string; extra?: number; zweit?: string; shirt: string; trim: string; shorts: string; socks: string; shoes: string }
 export const BUNT = '#e2703b'; // dieser Schuh bekommt Türkis und Gelb dazu
 
 /** Gesichter der zehn Kinder: Augen, Mund (0 lacht, 1 lächelt, 2 grinst), Wimpern, Sprossen, Brauen, Kopfgröße */
-interface Gesicht { iris: string; auge: number; mund: number; wimper: boolean; spross: number; braue: number; kopf: number }
+export interface Gesicht { iris: string; auge: number; mund: number; wimper: boolean; spross: number; braue: number; kopf: number }
 const GESICHT: Gesicht[] = [
   { iris: '#4a2a1c', auge: 1, mund: 0, wimper: false, spross: 0, braue: 1.1, kopf: 1.02 },
   { iris: '#7a4c1e', auge: 1.06, mund: 2, wimper: true, spross: .3, braue: 1.05, kopf: 1.06 },
@@ -27,7 +27,7 @@ const GESICHT: Gesicht[] = [
   { iris: '#2f1f1c', auge: .88, mund: 1, wimper: false, spross: 0, braue: 1.15, kopf: .92 },
   { iris: '#4b2b20', auge: 1.1, mund: 1, wimper: true, spross: .75, braue: .95, kopf: 1.08 },
 ];
-const gesicht = (l: Look) => GESICHT[l.typ ?? 0] ?? GESICHT[0];
+const gesicht = (l: Look): Gesicht => ({ ...(GESICHT[l.typ ?? 0] ?? GESICHT[0]), ...l.gs });
 
 // ---------- Kopfform: Einheitskugel → Kopf (Kinn bei y = 1,167)
 const HC = [0, 1.343, .012], HR = [.150, .176, .150], KINN = 1.167;
@@ -120,6 +120,8 @@ export function malGesicht(l: Look) {
     form(); g.fillStyle = G.mund ? '#fffdf6' : '#78241f'; g.fill(); g.save(); g.clip(); if (!G.mund) { oval(0, 15.4, 2.9, 2, '#dd6f60'); g.strokeStyle = '#fffdf6'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-b, 9.7); g.quadraticCurveTo(0, 11.7, b, 9.7); g.stroke(); } else { g.strokeStyle = 'rgba(120,90,90,.35)'; g.lineWidth = .18; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(i * 1.15, 9); g.lineTo(i * 1.05, 16); g.stroke(); } } g.restore();
     form(); g.strokeStyle = mund; g.lineWidth = .42; g.stroke(); g.beginPath(); for (const s of [-1, 1]) { g.moveTo(s * (b + .5), 10.4); g.lineTo(s * (b - .2), 9.5); } g.stroke();
   }
+  if (l.extra === 5 && G.mund !== 1) { g.fillStyle = '#5a1c1a'; g.beginPath(); g.moveTo(.1, 10.4); g.lineTo(1.75, 10.35); g.lineTo(1.6, 13); g.lineTo(.2, 13); g.fill(); } // Zahnlücke
+  if (l.extra === 4) { g.save(); g.translate(-8, 6.2); g.rotate(-.5); g.fillStyle = '#e9b98c'; g.strokeStyle = 'rgba(120,70,50,.55)'; g.lineWidth = .25; g.beginPath(); g.roundRect(-2.7, -.95, 5.4, 1.9, .9); g.fill(); g.stroke(); g.fillStyle = '#f7dcc0'; g.fillRect(-.9, -.8, 1.8, 1.6); g.restore(); } // Pflaster
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
 
@@ -187,6 +189,18 @@ function haare(g: Builder, l: Look) {
     const zw = hex(l.zweit ?? l.shirt), kf = Math.abs(helle(zw) - helle(ha)) < .3 ? hex(l.shirt) : zw, fa = (q: V3) => mal(kf, .92 + (q.y - 1.4) * .5); haube(1.03, ansatz(1.05, 1.42, 2.1)); for (let i = 0; i < 7; i++) { const a = P2 - .95 + i / 6 * 1.9; s1(ku(a, .8), ku(a + .1, 1.22 + (i % 2) * .08), .032, { bauch: .03, k1: 1.07, ab: [-.008, 0, .006] }); }
     for (let i = 0; i < 9; i++) { const a = Math.PI + (i + .5) / 9 * Math.PI; s1(ku(a, 1.3), ku(a, 2.1 + r(i) * .12), .04, { k1: 1.07 }); } for (const s of [0, Math.PI]) s1(ku(s, 1.1), ku(s + (s ? -.3 : .3), 1.52), .032, { k1: 1.07 });
     haube(1.16, () => 1.14, fa); g.blob([0, 1.415, -.2], [.1, .01, .1], B.head, mal(kf, .78), v => { v.y -= Math.abs(v.x) * 1.4; }, 16, 6); g.blob([0, 1.545, .012], [.015, .01, .015], B.head, mal(kf, .78), undefined, 8, 5);
+  } else if (st === 'stoppel') { // ganz kurz geschoren
+    const G = ansatz(.96, 1.4, 2.02), hk = hex(l.skin); haube(1.035, G, q => mix(glanz(q, .95), hk, .16)); for (let i = 0; i < 9; i++) { const a = P2 - 1 + i / 8 * 2; s1(ku(a, .7), ku(a, 1.0 + (i % 2) * .04), .03, { k0: 1.03, k1: 1.04, bauch: .01, flach: .3 }); }
+  } else if (st === 'iro') { // Streifen in der Mitte, Seiten kurz
+    const hk = hex(l.skin); haube(1.03, ansatz(1.0, 1.4, 2.02), q => mix(glanz(q, .8), hk, .35)); for (let i = 0; i < 13; i++) for (const d of [-1, 1]) { const f = i / 12, t = 1.02 - f * 2.6, n = t > 0 ? ku(P2, t) : ku(-P2, -t), o = kopf(n, 1.0), h = .075 + Math.sin(f * 2.6 + .35) * .055 + r(i + 5) * .018, x = d * .014; frei([[x, o.y, o.z], [x * 1.5, o.y + n.y * h * .55, o.z + n.z * h * .5 - .006], [x * .5, o.y + n.y * h, o.z + n.z * h - .03]], .034, .6, 6); }
+  } else if (st === 'dutt') { // Knoten oben auf dem Kopf
+    const G = ansatz(1.0, 1.42, 2.15), kn = ku(-P2, .3); haube(1.06, G); for (let i = 0; i < 15; i++) { const A = i / 15 * Math.PI * 2; s1(ku(A, G(A) - .02), kn, .037, { k0: 1.03, k1: 1.08, bauch: .04, flach: .35 }); } const q = kopf(kn, 1.2); for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, c = Math.cos(a), z = Math.sin(a); frei([[q.x + c * .012, q.y - .005, q.z + z * .012], [q.x + c * .058, q.y + .012, q.z + z * .058], [q.x + c * .05, q.y + .062, q.z + z * .05], [q.x + c * .004, q.y + .078, q.z + z * .004]], .026, .75, 8); }
+    gummi([q.x, q.y - .012, q.z], .036, [0, 1, -.25], l.extra === 2 ? hex(l.zweit ?? l.trim) : hex(l.trim)); for (const s of [-1, 1]) frei([[s * .125, 1.43, .075], [s * .152, 1.35, .065], [s * .148, 1.25, .07]], .012, .6, 7); [[-.6, 1.2], [-.2, 1.05], [.2, 1.08], [.6, 1.22]].forEach(([f, t]) => s1(ku(P2, .5), ku(P2 + f, t), .036, { bauch: .06, k1: 1.06 }));
+  } else if (st === 'pilz') { // rund geschnitten
+    haube(1.08, ansatz(1.0, 1.36, 1.8)); for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, f = Math.sin(a), t = f > 0 ? 1.4 - .24 * f : 1.4 - .42 * f; s1(ku(a, .16), ku(a + .05, t + (i % 2) * .03), .054, { bauch: .13, k1: 1.13, flach: .5 }); }
+  } else if (st === 'muetze') { // Strickmütze mit Bommel
+    const w = hex(l.zweit ?? l.trim), m = Math.abs(helle(w) - helle(ha)) < .25 ? hex(l.shirt) : w, b2 = hex(l.shirt); haube(1.03, ansatz(1.05, 1.42, 2.1)); for (let i = 0; i < 7; i++) { const a = P2 - .95 + i / 6 * 1.9; s1(ku(a, .8), ku(a + .1, 1.2 + (i % 2) * .08), .032, { bauch: .03, k1: 1.07 }); } for (let i = 0; i < 11; i++) { const a = Math.PI * .97 + i / 10 * Math.PI * 1.06; s1(ku(a, 1.2), ku(a, 1.85 + r(i) * .15), .04, { k1: 1.09 }); }
+    haube(1.17, a => 1.12 + Math.max(0, -Math.sin(a)) * .3, q => mal(m, .88 + (q.y - 1.35) * .7)); { const s = g.pos.length / 3, M = 28, v = new THREE.Vector3(); [[.96, 1.17], [.97, 1.235], [1.14, 1.245], [1.17, 1.15]].forEach(([t, f], j) => { for (let i = 0; i < M; i++) { const a = i / M * Math.PI * 2; kopf(ku(a, t + Math.max(0, -Math.sin(a)) * .3), f, v); g.vert(v.x, v.y, v.z, mal(b2, i % 2 ? .92 : 1.05), [[B.head, 1]]); } }); g.netz(s, M, 3); } g.blob([0, 1.58, -.01], [.045, .042, .045], B.head, v => mal(b2, .95 + v.y * .15), undefined, 10, 8);
   } else { // Bob und lang: offene Haare, unten nach außen gedreht
     const lg = st === 'lang', u = lg ? 1.125 : 1.168, G = ansatz(.98, 1.38, 2.0); haube(1.07, G);
     const N = 15; for (let i = 0; i < N; i++) { // rundherum, vorn seitlich hinter dem Gesicht beginnend
@@ -266,6 +280,7 @@ export function body(l: Look) {
     const br: RGB = [.18, .14, .2]; g.strich = 0; for (const s of [-1, 1]) { const p: V3[] = []; for (let i = 0; i <= 18; i++) { const a = i / 18 * Math.PI * 2, x = s * .059 + Math.cos(a) * .041, y = 1.327 + Math.sin(a) * .042; p.push(new THREE.Vector3(x, y, .012 + .15 * Math.sqrt(Math.max(.1, 1 - (x / .162) ** 2)))); } g.bahn(p, () => .0052, 1, () => br, 5); g.bahn([[.1, 1.335, .127], [.15, 1.34, .07], [.166, 1.342, .0]].map(([x, y, z]) => new THREE.Vector3(s * x, y, z)), () => .0048, 1, () => br, 5); } g.bahn([-.019, 0, .019].map(x => new THREE.Vector3(x, 1.333 + (x ? 0 : .004), .161)), () => .0048, 1, () => br, 5); g.strich = 1; }
   if (l.extra === 2) { // Stirnband
     const bf = hex(l.zweit ?? l.trim), k = l.style === 'afro' ? 1.33 : l.style === 'locken' ? 1.32 : l.style === 'wellen' ? 1.3 : l.style === 'wild' ? 1.27 : 1.24, s = g.pos.length / 3, M = 28; [[.95, k - .06], [.96, k], [1.15, k + .015], [1.17, k - .06]].forEach(([t, f], j) => { for (let i = 0; i < M; i++) { const a = i / M * Math.PI * 2; kopf(ku(a, t + Math.max(0, -Math.sin(a)) * .3), f, q); g.vert(q.x, q.y, q.z, mal(bf, j === 3 ? .75 : 1), [[B.head, 1]]); } }); g.netz(s, M, 3); }
+  if (l.breit) for (let i = 0; i < g.pos.length / 3; i++) if (g.si[i * 4] !== B.head) { g.pos[i * 3] *= 1 + (l.breit - 1) * .8; g.pos[i * 3 + 2] *= l.breit; }
   // Kopfgröße: alles, was am Kopf hängt, wächst vom Kinn aus
   const kf = l.kopf ?? G.kopf; for (let i = 0; i < g.pos.length / 3; i++) if (g.si[i * 4] === B.head && g.sw[i * 4] === 1) { g.pos[i * 3] *= kf; g.pos[i * 3 + 1] = KINN + (g.pos[i * 3 + 1] - KINN) * kf; g.pos[i * 3 + 2] *= kf; }
   const geo = g.geometry();

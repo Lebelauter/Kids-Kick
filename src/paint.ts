@@ -7,15 +7,28 @@ export const SHADOW = new THREE.Vector2(-SUN.x / SUN.y, -SUN.z / SUN.y); // Scha
 export type Boden = 'wiese' | 'pflaster' | 'sand' | 'schnee';
 /** wx/wz: äußerste Ballposition; yard: Banden, von denen der Ball zurückprallt; boden: Klang der Schritte und Staubfarbe; glatt: Ball rollt weiter;
  *  schnee: »Regen« heißt hier Schneefall; fz: wie weit die Kamera nach hinten und vorn mitgeht; nah: Kameraabstand */
-export interface Place { name: string; x: number; z: number; wx: number; wz: number; yard: boolean; boden: Boden; glatt: boolean; schnee: boolean; fz: [number, number]; nah: number }
+export interface Place { name: string; x: number; z: number; wx: number; wz: number; yard: boolean; boden: Boden; glatt: boolean; schnee: boolean; fz: [number, number]; nah: number; /** Laternen (x, z) und Geräuschkulisse der Liga-Plätze */ licht?: [number, number][]; klang?: number }
 export const PLACES: Place[] = [
   { name: 'Park', x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-7.5, 8], nah: 1 },
   { name: 'Hinterhof', x: 13.5, z: 7.8, wx: 13.66, wz: 7.65, yard: true, boden: 'pflaster', glatt: false, schnee: false, fz: [-3.4, 3.8], nah: .9 },
   { name: 'Strand', x: 16, z: 9.6, wx: 18.4, wz: 10.9, yard: false, boden: 'sand', glatt: false, schnee: false, fz: [-5.8, 6.2], nah: .96 },
   { name: 'Winterdorf', x: 15, z: 8.8, wx: 15.16, wz: 8.65, yard: true, boden: 'schnee', glatt: true, schnee: true, fz: [-4.4, 4.8], nah: .94 },
-  { name: 'Stadion', x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-7.5, 8], nah: 1 }];
+  { name: 'Stadion', x: 18, z: 11.5, wx: 20.6, wz: 12.9, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-7.5, 8], nah: 1 },
+  // Bolzplätze der Liga: klein, mal mehr und mal weniger Rasen
+  { name: 'Lindenplatz', x: 14.5, z: 8.6, wx: 16.6, wz: 9.8, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-4.2, 4.6], nah: .92, licht: [[-15, -11.6], [-1.5, -11.6], [12.5, -11.6], [18.4, 3]], klang: 0 },
+  { name: 'Dorfwiese', x: 15.5, z: 9.2, wx: 17.8, wz: 10.4, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-4.8, 5.2], nah: .94, licht: [[-13, -12.2], [13.5, -12.2]], klang: 0 },
+  { name: 'Am Bahndamm', x: 14.5, z: 8.4, wx: 16.6, wz: 9.6, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-4, 4.4], nah: .92, licht: [[-14.5, -11.2], [2, -11.2], [17.6, -8]], klang: 1 },
+  { name: 'Blockkäfig', x: 13.5, z: 7.8, wx: 13.66, wz: 7.65, yard: true, boden: 'pflaster', glatt: false, schnee: false, fz: [-3.4, 3.8], nah: .9, licht: [[-14.6, -8.6], [14.6, -8.6], [0, -8.6]], klang: 1 },
+  { name: 'Garagenhof', x: 13, z: 7.6, wx: 13.16, wz: 7.45, yard: true, boden: 'pflaster', glatt: false, schnee: false, fz: [-3.2, 3.6], nah: .9, licht: [[-10, -7.4], [-2, -7.4], [6, -7.4], [12.4, -7.4]], klang: 1 },
+  { name: 'Schulhof', x: 14, z: 8.2, wx: 16, wz: 9.4, yard: false, boden: 'pflaster', glatt: false, schnee: false, fz: [-3.8, 4.2], nah: .91, licht: [[-13, -11], [0, -11], [13, -11]], klang: 1 },
+  { name: 'Hof Sonnenblick', x: 15, z: 8.8, wx: 17.2, wz: 10, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-4.4, 4.8], nah: .93, licht: [[-9.5, -12.6], [7, -12.8]], klang: 0 },
+  { name: 'Kanalufer', x: 14.5, z: 8.4, wx: 16.6, wz: 9.6, yard: false, boden: 'sand', glatt: false, schnee: false, fz: [-4, 4.4], nah: .92, licht: [[-15, -10.8], [-5, -10.8], [5, -10.8], [15, -10.8]], klang: 0 },
+  { name: 'Gartenkolonie', x: 13.5, z: 8.2, wx: 15.6, wz: 9.4, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-3.8, 4.2], nah: .91, licht: [[-12, -11.4], [-2.5, -11.4], [9, -11.4]], klang: 0 },
+  { name: 'Waldrand', x: 15, z: 8.8, wx: 17.2, wz: 10, yard: false, boden: 'wiese', glatt: false, schnee: false, fz: [-4.4, 4.8], nah: .93, licht: [[-6, -12.4], [8, -12.4]], klang: 0 }];
+/** Ab hier beginnen die zehn Plätze der Liga */
+export const LIGA = 5;
 export const PITCH = { ...PLACES[0], goalW: 2.1, goalH: 2.05, goalD: 1.6 };
-export function setPitch(i: number) { Object.assign(PITCH, PLACES[i]); U.ort.value = i; PUDDLES[i].forEach((q, k) => U.pud.value[k].set(...q)); }
+export function setPitch(i: number) { Object.assign(PITCH, PLACES[i]); U.ort.value = i; U.leu.value.forEach((v, k) => { const l = PLACES[i].licht?.[k]; v.set(l?.[0] ?? 0, l?.[1] ?? -999); }); PUDDLES[i].forEach((q, k) => U.pud.value[k].set(...q)); }
 /** Rollt der Ball weiter als sonst? */
 export const rutscht = () => WET.on || PITCH.glatt;
 // Regen: Pfützen als Ellipsen (x, z, rx, rz). Dieselben Zahlen bremsen den Ball und spiegeln im Shader.
@@ -26,6 +39,7 @@ const PUDDLES: [number, number, number, number][][] = [
   [[-6.4, -4.6, 2.3, 1.15], [5.9, 4.7, 2.4, 1.2], [10.8, -5.3, 1.8, 1], [-10.9, 5.2, 1.9, 1], [1.8, -2.6, 1.4, .8], [-2.4, 7.2, 1.6, .85], [20.6, 6.5, 1.3, 1], [-20.8, -7.5, 1.2, 1]],
   [[0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1], [0, -99, 1, 1]],
   [[-7.5, -5.5, 2.5, 1.2], [6.5, 5.6, 2.7, 1.3], [11.4, -6.8, 2, 1.1], [-11.6, 6.6, 2.1, 1.1], [2.4, -2.8, 1.5, .8], [-3, 8.4, 1.7, .9], [-10, -15.4, 2.6, .6], [6, -15.6, 2.4, .6]]];
+for (let i = 5; i < PLACES.length; i++) { const P = PLACES[i], w = (k: number) => { const v = Math.sin(i * 91.7 + k * 47.3) * 9301; return v - Math.floor(v); }; PUDDLES.push(Array.from({ length: 8 }, (_, k) => { const s = k % 2 ? 1 : -1, t = k % 4 < 2 ? 1 : -1; return [s * P.x * (.2 + (k >> 1) * .2 + w(k) * .1), t * P.z * (.25 + w(k + 9) * .5), 1.3 + w(k + 20) * 1.1, .75 + w(k + 30) * .5]; })); }
 /** Wassertiefe 0..1 an einer Stelle, trocken immer 0 */
 export function puddle(x: number, z: number) { if (!WET.on) return 0; let m = 0; for (const q of U.pud.value) { const a = (x - q.x) / q.z, b = (z - q.y) / q.w; m = Math.max(m, 1 - a * a - b * b); } return m; }
 
@@ -36,7 +50,7 @@ export const TREES = [
 export const U = {
   time: { value: 0 }, tile: { value: null as any }, mask: { value: null as any }, leaf: { value: null as any },
   sun: { value: new THREE.Vector3(-.62, .62, .48).normalize() }, sh: { value: SHADOW }, focus: { value: new THREE.Vector2() },
-  tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 }, ort: { value: 0 },
+  tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 }, ort: { value: 0 }, leu: { value: Array.from({ length: 5 }, () => new THREE.Vector2(0, -999)) },
   wet: { value: 0 }, pud: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 1, 1)) }, rt: { value: 0 }, refl: { value: null as any }, reflM: { value: new THREE.Matrix4() }, reflOn: { value: 0 }, rip: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, -99)) },
 };
 // Tageszeiten: Lichtfarbe, Schattenfarbe, Himmel, Schattenlänge, Lampen
@@ -55,9 +69,10 @@ export function setMood(i: number) {
 export function initPaint() { U.tile.value = strokeTile(); U.mask.value = shadeMask(TREES, SHADOW); U.leaf.value = leafCard(); }
 
 export const COMMON = /* glsl */`
-uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp, ort, wet; uniform vec4 pud[8];
+uniform float time; uniform sampler2D tile, mask; uniform vec3 sun; uniform vec2 sh; uniform vec3 tl, ts; uniform float lamp, ort, wet; uniform vec2 leu[5]; uniform vec4 pud[8];
 float pudAt(vec2 p){ float m=wet>.5?-2.:-9.; if(wet>.5) for(int i=0;i<8;i++){ vec2 d=(p-pud[i].xy)/pud[i].zw; m=max(m,1.-dot(d,d)); } return m; }
 vec3 lampAt(vec3 w){ if(lamp<=0.) return vec3(0.); 
+  if(ort>4.5){ float s=0.; for(int i=0;i<5;i++){ vec2 d=w.xz-leu[i]; s+=exp(-dot(d,d)/11.); } vec2 q=w.xz/vec2(15.,9.5); return lamp*(vec3(1.,.72,.38)*s*.8+mix(vec3(.05,.07,.13),vec3(.58,.50,.36),smoothstep(.56,1.,lamp))*exp(-dot(q,q)*dot(q,q)*.5)); }   // Laternen der Liga-Plätze
   if(ort>3.5){ vec2 q=w.xz/vec2(30.,24.); float r=dot(q,q); return (vec3(.78,.36,.02)*smoothstep(.56,1.,lamp)+vec3(.02,.30,.34)*lamp)*exp(-r*r*.5); }   // Flutlicht
   if(ort>2.5){ vec2 q=w.xz/vec2(15.,9.), f=w.xz-vec2(-4.2,-11.9); float s=0.; for(int i=0;i<5;i++){ vec2 d=w.xz-vec2(-15.8+float(i)*8.,-10.7); s+=exp(-dot(d,d)/9.); } return lamp*(vec3(1.,.72,.38)*(s*.6+exp(-pow(w.z+12.,2.)/8.)*.4)+vec3(1.,.5,.18)*exp(-dot(f,f)/7.)*(.75+.12*sin(time*11.)+.1*sin(time*17.))+mix(vec3(.02,.06,.12),vec3(.50,.36,.20),smoothstep(.56,1.,lamp))*exp(-dot(q,q)*dot(q,q)*.5)); }
   if(ort>1.5){ vec2 q=w.xz/vec2(16.,10.), f=w.xz-vec2(-17.3,-13.6); return lamp*(vec3(1.,.72,.38)*(exp(-pow(w.z+13.,2.)/9.)*.62+exp(-dot(f,f)/8.)*.6)+mix(vec3(.10,.12,.22),vec3(.52,.40,.24),smoothstep(.56,1.,lamp))*exp(-dot(q,q)*dot(q,q)*.5)); }

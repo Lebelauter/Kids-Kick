@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { U, COMMON, WATER, WET, PLACES, paint, flatShadow } from './paint';
 import { bricks, chalk, yardMask, rnd, rr } from './textures';
 import { Kid, Look } from './kid'; import { lights, parts } from './life'; import { sfx } from './sound';
-import { tools } from './teile';
+import { tools, draht } from './teile';
 export function buildYard(root: THREE.Object3D, fc: { map: THREE.Texture; glow: THREE.Texture }, looks: Look[]) {
   const { col, box, cyl, ball, norm, clusterInto, leafMesh, greens } = tools, group = new THREE.Group(); root.add(group); const P = PLACES[1], BX = P.wx + .15, BZ = P.wz + .15, WALL = 2.9;
   // ---- Boden: Asphalt im Käfig, Pflaster drumherum
@@ -36,7 +36,7 @@ export function buildYard(root: THREE.Object3D, fc: { map: THREE.Texture; glow: 
   solid.push(box(BX * 2 + .5, .14, .2, 0, .07, BZ + .1, '#d8c7a6'));
   for (let x = -14; x <= 14; x += 3.5) add(cyl(.03, .03, 1, x, .5, BZ + .1, '#4e6a72', 6)); solid.push(col(new THREE.CylinderGeometry(.025, .025, 28, 6).rotateZ(Math.PI / 2).translate(0, 1, BZ + .1), '#4e6a72'));
   for (const s of [-1, 1]) for (const z of [-7.7, -5, -2.3, 2.3, 5, 7.7]) add(cyl(.035, .035, 2.3, s * (BX + .13), 2.1, z, '#4e6a72', 6)); for (const s of [-1, 1]) solid.push(col(new THREE.CylinderGeometry(.03, .03, BZ * 2, 6).rotateX(Math.PI / 2).translate(s * (BX + .13), 3.25, 0), '#4e6a72'));
-  const wire = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `varying vec2 q; void main(){ vec4 w=modelMatrix*vec4(position,1.); q=vec2(abs(normal.x)>.5?w.z:w.x,w.y); gl_Position=projectionMatrix*viewMatrix*w; }`, fragmentShader: `uniform vec3 tl, ts; varying vec2 q; void main(){ vec2 p=vec2(q.x+q.y,q.x-q.y)*5.5, f=abs(fract(p)-.5), w=fwidth(p); float aa=max(w.x,w.y), l=max(smoothstep(.5-.05-aa,.5-.02,f.x),smoothstep(.5-.05-aa,.5-.02,f.y)); gl_FragColor=vec4(vec3(.60,.68,.68)*mix(ts,tl,.5),mix(l,.16,smoothstep(.25,.7,aa))*.62); }` });
+  const wire = draht();
   const F: THREE.BufferGeometry[] = [new THREE.PlaneGeometry(BX * 2, .86).translate(0, .57, BZ + .1)]; for (const s of [-1, 1]) { for (const t of [-1, 1]) F.push(new THREE.PlaneGeometry(BZ - 2.3, 2.25).rotateY(Math.PI / 2).translate(s * (BX + .13), 2.13, t * (2.3 + (BZ - 2.3) / 2))); F.push(new THREE.PlaneGeometry(4.6, 1.05).rotateY(Math.PI / 2).translate(s * (BX + .13), 2.72, 0)); }
   const fence = new THREE.Mesh(mergeGeometries(F)!, wire); fence.renderOrder = 3; group.add(fence);
 

@@ -1,7 +1,7 @@
-// Angefangene Spiele: ein Platz für das freie Spiel, einer für das laufende Turnierspiel. Rechnet nur, zeichnet nichts.
+// Angefangene Spiele: ein Platz für das freie Spiel, je einer für das laufende Turnier- und Ligaspiel. Rechnet nur, zeichnet nichts.
 import { DURATION } from './match';
 import { MOODS, PLACES } from './paint';
-export type Platz = 'frei' | 'lauf';
+export type Platz = 'frei' | 'lauf' | 'liga';
 export interface Spielstand { v: 1; lv: number; ort: number; mood: number; regen: number; /** Turnier: Runde und bisherige Niederlagen, damit der Stand nur zu genau diesem Spiel passt */ r: number; lost: number; score: number[]; time: number; tore: { team: number; who: number; kind: string | null; own: boolean; t: number }[]; stats: Record<string, number[]>; elfer: { res: number[][]; team: number } | null; nurElf: boolean }
 const ganz = (v: any, max: number) => Number.isInteger(v) && v >= 0 && v <= max, paar = (a: any, max: number) => Array.isArray(a) && a.length === 2 && a.every(v => ganz(v, max));
 export function merke(p: Platz, s: Spielstand | null) { try { s ? localStorage.setItem('kk-' + p, JSON.stringify(s)) : localStorage.removeItem('kk-' + p); } catch {} }

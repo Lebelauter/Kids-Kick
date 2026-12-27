@@ -12,7 +12,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), d2 = (a: V, b:
 
 export interface Level { name: string; speed: number; react: number; poke: number; slide: number; aim: number; save: number; gkReact: number; fool: number; trick: number;
   /** Taktik. linie: ab wo angegriffen wird (0 = eigenes Tor, 1 = gegnerisches); geduld: so lange (s) stellt der Verteidiger nur; kond: so lange (s) reicht die Kraft fürs Pressing vorn; gegen: Gegenpressing (s) nach Ballverlust */
-  linie: number; geduld: number; kond: number; gegen: number; art: string }
+  linie: number; geduld: number; kond: number; gegen: number; art: string;
+  /** Spielweise: fern = schießt aus so viel Metern mehr, flanke und pass = wie gern (1 = normal) */ fern?: number; flanke?: number; pass?: number }
 export const LEVELS: Level[] = [
   { name: 'Leicht', speed: .77, react: .42, poke: .22, slide: 0, aim: .3, save: .5, gkReact: .3, fool: 0.92, trick: 0, linie: 0.4, geduld: 1.5, kond: 0, gegen: 0, art: 'Wartet ab' },
   { name: 'Mittel', speed: .805, react: .355, poke: .28, slide: .06, aim: .27, save: .555, gkReact: .265, fool: 0.8, trick: 0.05, linie: 0.54, geduld: 0.8, kond: 8, gegen: 0, art: 'Lauert im Mittelfeld' },
@@ -24,6 +25,16 @@ export const LEVELS: Level[] = [
   { name: 'Füchse', speed: 0.838, react: 0.305, poke: 0.31, slide: .06, aim: 0.255, save: 0.65, gkReact: 0.24, fool: 0.78, trick: 0.08, linie: 0.6, geduld: 0.6, kond: 12, gegen: 1, art: 'Lauert im Mittelfeld' }, // auf glattem, engem Platz: spielt sich schwerer, als die Zahlen aussehen
   { name: 'Falter', speed: 0.856, react: .3, poke: .34, slide: .11, aim: .245, save: 0.62, gkReact: .245, fool: 0.7, trick: 0.1, linie: 0.8, geduld: 0.3, kond: 16, gegen: 1.5, art: 'Presst in Wellen' },
   { name: 'Löwen', speed: 0.884, react: 0.27, poke: 0.37, slide: .12, aim: .24, save: 0.65, gkReact: .24, fool: 0.68, trick: 0.12, linie: 1.1, geduld: 0, kond: 60, gegen: 3, art: 'Presst immer' },
+  // Liga, vom schwächsten zum stärksten Team
+  { name: 'Zwerge', speed: 0.83, react: 0.34, poke: 0.3, slide: .02, aim: 0.18, save: 0.62, gkReact: 0.25, fool: .9, trick: .02, linie: .45, geduld: 1.3, kond: 0, gegen: 0, art: 'Kombiniert geduldig', pass: 2.1, flanke: .5 },
+  { name: 'Hof', speed: 0.8, react: 0.3, poke: .36, slide: .05, aim: 0.18, save: 0.64, gkReact: .26, fool: .84, trick: 0, linie: .36, geduld: 1.1, kond: 0, gegen: 0, art: 'Mauert hinten', pass: 1, flanke: 1 },
+  { name: 'Kanal', speed: 0.825, react: .33, poke: .30, slide: .05, aim: 0.17, save: 0.56, gkReact: .275, fool: .84, trick: .03, linie: .5, geduld: .9, kond: 6, gegen: 0, art: 'Schießt aus der Ferne', fern: 5, flanke: .6 },
+  { name: 'Wiesental', speed: 0.835, react: 0.3, poke: 0.36, slide: .08, aim: 0.17, save: 0.65, gkReact: .25, fool: .86, trick: .01, linie: .5, geduld: .8, kond: 6, gegen: 0, art: 'Flankt von außen', flanke: 2.3, pass: 1.1 },
+  { name: 'Flitzer', speed: 0.91, react: 0.3, poke: 0.34, slide: .04, aim: 0.2, save: 0.66, gkReact: .245, fool: .82, trick: .05, linie: .42, geduld: 1, kond: 0, gegen: 0, art: 'Lauert auf Konter', pass: .8 },
+  { name: 'Gang', speed: .85, react: .30, poke: .29, slide: .14, aim: .19, save: 0.62, gkReact: .24, fool: .84, trick: .06, linie: .62, geduld: .5, kond: 10, gegen: .5, art: 'Zieht sofort ab', fern: 2, pass: .7 },
+  { name: 'Bahndamm', speed: 0.785, react: 0.31, poke: 0.28, slide: .10, aim: 0.3, save: 0.56, gkReact: .24, fool: .88, trick: .04, linie: 0.9, geduld: .1, kond: 40, gegen: 1.5, art: 'Presst ohne Pause' },
+  { name: 'Wölfe', speed: 0.82, react: 0.3, poke: 0.31, slide: .10, aim: 0.27, save: 0.65, gkReact: 0.23, fool: .68, trick: .04, linie: .55, geduld: .6, kond: 10, gegen: 0.5, art: 'Steht kompakt', pass: 1.2 },
+  { name: 'Block', speed: 0.785, react: 0.34, poke: 0.26, slide: .08, aim: 0.31, save: 0.56, gkReact: 0.25, fool: .64, trick: 0.16, linie: .8, geduld: .3, kond: 20, gegen: 0.4, art: 'Dribbelt und trickst', pass: .7, flanke: .5 },
 ];
 const MATES: Level = { name: 'Mitspieler', speed: .96, react: .16, poke: .5, slide: .1, aim: .1, save: .88, gkReact: .15, fool: 0.55, trick: 0.05, linie: 9, geduld: 0, kond: 99, gegen: 0, art: '' }; // Mitspieler des Menschen
 const DUELL: Level = { name: 'Duell', speed: .96, react: .2, poke: .4, slide: .08, aim: .15, save: .62, gkReact: .24, fool: .72, trick: 0, linie: 9, geduld: 0, kond: 99, gegen: 0, art: '' }; // zu zweit gegeneinander: beide Teams gleich stark
@@ -65,6 +76,7 @@ export class Seat {
 
 export class Match {
   pl: Player[] = []; ball = { p: new V3(0, BALL_R, 0), prev: new V3(), v: new V3(), curl: 0, in: 0 }; ev: Ev[] = [];
+  /** Liga: nach Ablauf der Zeit bleibt es beim Unentschieden */ remis = false;
   owner: Player | null = null; target: Player | null = null; targetT = 0; last = 0; seats = [new Seat()]; modus: 0 | 1 | 2 = 0; auto = true; level = LEVELS[1];
   /** Kurzform für den ersten Menschen; modus: 0 allein, 1 gegeneinander, 2 miteinander */
   get ctl() { return this.seats[0].ctl; } set ctl(p: Player) { this.seats[0].ctl = p; } get stick() { return this.seats[0].stick; } get held() { return this.seats[0].held; }
@@ -292,10 +304,10 @@ export class Match {
     if (p.kick) return; const mates = this.pl.filter(m => m.team === t && m !== p && !m.gk && m.stun <= 0);
     if (p.gk) { if (p.hold < 1.1 || !mates.length) return; let b = mates[0], bs = -9; for (const m of mates) { const v = this.open(m.p, t) * .5 + this.lane(p.p, m.p, t) * 3 - d2(m.p, p.p) * .05; if (v > bs) { bs = v; b = m; } } return this.passen(p, b, this.lane(p.p, b.p, t) > .6 ? 'pass' : 'chip'); }
     const goal = this.pl[(1 - t) * 4], front = (s * PITCH.x - p.p.x) * s > .8 && Math.abs(p.p.z) / Math.max(1, (s * PITCH.x - p.p.x) * s) < 1.5;
-    if (p.ownT > .22 && front && dg < 12.5) { const tz = (goal.p.z > p.p.z * .25 ? -1 : 1) * 1.55, g = new V3(s * PITCH.x, 0, tz); let blk = 1; for (const o of this.pl) if (o.team !== t && !o.gk) { const u = clamp(((o.p.x - p.p.x) * (g.x - p.p.x) + (o.p.z - p.p.z) * (g.z - p.p.z)) / (dg * dg), 0, 1); blk = Math.min(blk, Math.hypot(o.p.x - lerp(p.p.x, g.x, u), o.p.z - lerp(p.p.z, g.z, u)) / .8); } if (rand() < smoothstep(13 - dg, 0, 7) * .5 * blk + (dg < 5.5 ? .45 : 0)) return this.shoot(p, clamp(.3 + dg * .035 + rand() * .2, .3, .8), tz); }
-    if (p.ownT > .3 && Math.abs(p.p.z) > 3.8 && dg < 17 && rand() < .4) { const c = mates.find(m => Math.abs(m.p.z) < 5 && (s * PITCH.x - m.p.x) * s < 11 && (s * PITCH.x - m.p.x) * s > 2 && this.open(m.p, t) > .8); if (c) return this.passen(p, c, 'chip'); }
+    if (p.ownT > .22 && front && dg < 12.5 + (L.fern ?? 0)) { const tz = (goal.p.z > p.p.z * .25 ? -1 : 1) * 1.55, g = new V3(s * PITCH.x, 0, tz); let blk = 1; for (const o of this.pl) if (o.team !== t && !o.gk) { const u = clamp(((o.p.x - p.p.x) * (g.x - p.p.x) + (o.p.z - p.p.z) * (g.z - p.p.z)) / (dg * dg), 0, 1); blk = Math.min(blk, Math.hypot(o.p.x - lerp(p.p.x, g.x, u), o.p.z - lerp(p.p.z, g.z, u)) / .8); } if (rand() < smoothstep(13 + (L.fern ?? 0) - dg, 0, 7) * .5 * blk + (dg < 5.5 ? .45 : 0)) return this.shoot(p, clamp(.3 + dg * .035 + rand() * .2, .3, .8), tz); }
+    const fl = L.flanke ?? 1, gern = fl > 2 ? 1 : 0; if (p.ownT > .3 && Math.abs(p.p.z) > 3.8 - gern * 1.8 && dg < 17 + gern * 3 && rand() < .4 * fl) { const c = mates.find(m => Math.abs(m.p.z) < 5 && (s * PITCH.x - m.p.x) * s < 11 && (s * PITCH.x - m.p.x) * s > 2 && this.open(m.p, t) > .8 - gern * .4); if (c) return this.passen(p, c, 'chip'); }
     if (p.ownT > .35) { let b: Player | null = null, bs = 0; for (const m of mates) { const d = d2(m.p, p.p); if (d < 2.5) continue; const v = this.lane(p.p, m.p, t) * 2 + Math.min(4, this.open(m.p, t)) * .45 + (m.p.x - p.p.x) * s * .13 - d * .04; if (v > bs) { bs = v; b = m; } }
-      if (b && this.lane(p.p, b.p, t) > .35 && rand() < (pr < 1.7 ? .5 : pr < 3 ? .16 : this.konter(t) ? .12 : .035) * smoothstep(bs, 1.2, 3.4)) { const run = (b.p.x * s) < 9 && this.open(this.tmp.set(b.p.x + s * 4, 0, b.p.z), t) > 3; return this.passen(p, b, run && rand() < .4 ? 'thru' : 'pass'); } }
+      if (b && this.lane(p.p, b.p, t) > .35 && rand() < (pr < 1.7 ? .5 : pr < 3 ? .16 : this.konter(t) ? .12 : .035) * smoothstep(bs, 1.2, 3.4) * (L.pass ?? 1)) { const run = (b.p.x * s) < 9 && this.open(this.tmp.set(b.p.x + s * 4, 0, b.p.z), t) > 3; return this.passen(p, b, run && rand() < .4 ? 'thru' : 'pass'); } }
     let bs = -99, bx = s, bz = 0; const ga = Math.atan2(-p.p.z, s * (PITCH.x - 1.5) - p.p.x); for (let i = -4; i <= 4; i++) { const a = ga + i * .42, x = Math.cos(a), z = Math.sin(a); this.tmp.set(p.p.x + x * 2.4, 0, p.p.z + z * 2.4); let v = Math.cos(i * .42) * 1.7 + Math.min(3, this.open(this.tmp, t)) * .85 + (x * Math.sin(p.head) + z * Math.cos(p.head)) * .5; if (Math.abs(this.tmp.z) > PITCH.z || Math.abs(this.tmp.x) > PITCH.x - .5) v -= 3; if (v > bs) { bs = v; bx = x; bz = z; } }
     if (p.ownT > .3 && pr < 2.1 && L.trick && rand() < L.trick) { const f = this.trickFor(p, bx, bz); if (f.foe && !f.foe.gk && this.doTrick(p, bx, bz)) return; }
     this.go(p, p.p.x + bx * 4, p.p.z + bz * 4, pr > (this.konter(t) ? 1.6 : 2.6) && dg > 7);
@@ -318,7 +330,7 @@ export class Match {
 
   // ---------- Simulation
   step(dt: number) {
-    if (this.mode === 'pen') { this.clock += dt; return this.pen!.step(dt); } const b = this.ball, live = this.mode === 'play'; b.prev.copy(b.p); this.freeze -= dt; this.shotT += dt; for (const s of this.seats) s.swapT -= dt; if (live && !this.still) { const o = this.time; this.time -= dt; if (this.time <= 0 && o > 0) { this.time = 0; if (this.score[0] === this.score[1]) return this.penalties(); else { this.mode = 'end'; this.modeT = 0; this.emit('end'); } } }
+    if (this.mode === 'pen') { this.clock += dt; return this.pen!.step(dt); } const b = this.ball, live = this.mode === 'play'; b.prev.copy(b.p); this.freeze -= dt; this.shotT += dt; for (const s of this.seats) s.swapT -= dt; if (live && !this.still) { const o = this.time; this.time -= dt; if (this.time <= 0 && o > 0) { this.time = 0; if (this.score[0] === this.score[1] && !this.remis) return this.penalties(); else { this.mode = 'end'; this.modeT = 0; this.emit('end'); } } }
     if ((this.teamT -= dt) <= 0) { this.teamT = .1; this.teamPlan(); this.taktik(.1); }
     if (this.target && (this.targetT -= dt) <= 0) this.target = null;
     if (live && !this.auto) { // automatisch zum sinnvollsten Mitspieler wechseln
