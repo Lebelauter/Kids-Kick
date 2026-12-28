@@ -6,7 +6,7 @@ import { Rain, umbrella } from './rain';
 import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, kleid, tragen, holen, ligaName, KADER, VEREIN, KANN, type Kind, type Mein, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid'; import { Publikum } from './fans'; import { Jubel, haltung, reihum } from './jubel';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
-import { gemerkt, merke, type Spielstand } from './merken'; import { Abgleich, HOLEN, Scanner, type Daten } from './abgleich'; import { qr } from './funk';
+import { gemerkt, merke, type Spielstand } from './merken'; import { Abgleich, HOLEN, Scanner, type Daten, type Fach } from './abgleich'; import { qr } from './funk';
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, TOR, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
 import { leser, Funk, type Handy, type Stufe } from './handy';
 import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF, TORWART_ZEIT } from './match';
@@ -172,13 +172,13 @@ function start() {
   $('#aus').onclick = () => { sfx.click(); sichern(); for (const h of funk.da) h.schluss(); void vollbild(false).then(() => { try { window.close(); } catch {} setTimeout(() => { if (auf !== 'ende') return; sleep(true); }, 350); }); geh('ende'); };
   $('#endz').onclick = () => { sleep(false); unlock(); sfx.click(); startseite(); };
   let nurElf = false; $('#new').onclick = () => { cup.on = liga.on = false; zwei = 0; kickoff(level, FREUNDE); }; $('#noch').onclick = () => kickoff(level, FREUNDE, nurElf);
-  $('#weiter').onclick = () => fortsetzen('frei'); $('#cupf').onclick = () => { unlock(); sfx.click(); if (cupStand()) return fortsetzen('lauf'); zurueck = 'main'; cupIntro(); }; $('#neub').onclick = () => { unlock(); sfx.click(); geh('neu'); }; $('#neuz').onclick = () => { sfx.click(); startseite(); };
+  $('#weiter').onclick = () => fortsetzen('frei'); $('#cupf').onclick = () => { unlock(); sfx.click(); frisch('#cupf small', () => { if (cupStand()) return fortsetzen('lauf'); zurueck = 'main'; cupIntro(); }); }; $('#neub').onclick = () => { unlock(); sfx.click(); geh('neu'); }; $('#neuz').onclick = () => { sfx.click(); startseite(); };
   let zurueck: Seite = 'main'; // wohin „Zurück“ aus Turnier und zu zweit führt
   $('#raus').onclick = () => { sfx.click(); home(); };
   $('#elfb').onclick = () => { cup.on = liga.on = false; zwei = 0; kickoff(level, FREUNDE, true); };
   $('#teamb').onclick = () => { unlock(); sfx.click(); home(); umkleide(-1); };
   $('#cupb').onclick = () => { unlock(); sfx.click(); zurueck = 'neu'; cupIntro(); }; $('#cupz').onclick = () => { sfx.click(); const z = zurueck; zurueck = 'main'; home(); geh(z); }; $('#cupneu').onclick = () => { sfx.click(); cup.reset(); merke('lauf', null); cupIntro(); };
-  $('#cupgo').onclick = () => { if (cupStand()) return fortsetzen('lauf'); cup.on = true; liga.on = false; zwei = 0; kickoff(cup.team.lv, cup.team); };
+  $('#cupgo').onclick = () => { unlock(); frisch('#cupgo', () => { if (cupStand()) return fortsetzen('lauf'); cup.on = true; liga.on = false; zwei = 0; kickoff(cup.team.lv, cup.team); }); };
   $('#nochmal').onclick = () => { sfx.click(); const l = siegArt === 'liga'; home(); l ? ligaIntro() : cupIntro(); }; $('#heim').onclick = () => { sfx.click(); home(); };
   function cupEnd(a: number, b: number) {
     const t = cup.team, w = cup.result(a, b, m.pen ? ' n. E.' : ''); if (w === 'pokal') return ceremony();
@@ -409,7 +409,7 @@ function start() {
   input.onNav = (a: Nav) => {
     const drin = a === 'ok' || a === 'zurück'; if (feier()) { if (drin && m.modeT > 1.3) skip(); return drin; } if (inReplay && !paused) { if (drin && navT > .6) skip(); return drin; } const s = seite(); if (!s) return false; navTick(); if (drin && !paused && navT < .6) return true; // wer beim Abpfiff noch Tasten drückt, soll nichts auslösen
     const jetzt = document.activeElement as HTMLElement;
-    if (a === 'ok') { if (jetzt.matches('button')) jetzt.click(); }
+    if (a === 'ok') { if (jetzt.matches('button') && sichtbar(jetzt)) jetzt.click(); }
     else if (a === 'zurück') { const e = ['#uo', '#duz', '#cupz', '#vz', '#kz', '#ligaz', '#ortz', '#hz', '#endz', '#go', '#ein .fertig', '#hil .fertig', '#neuz'].map(q => s.querySelector(q)).find(sichtbar); e?.click(); }
     else if (a === 'vor' || a === 'davor') { if (s.id === 'umk') { const t = [...document.querySelectorAll<HTMLElement>('#ut button')], i = (ed + 1 + (a === 'vor' ? 1 : 4)) % 5; t[i].click(); zeige(t[i]); } }
     else { const [x, z] = { hoch: [0, -1], runter: [0, 1], links: [-1, 0], rechts: [1, 0] }[a], e = naechster(jetzt.getBoundingClientRect(), [...s.querySelectorAll<HTMLElement>('button')].filter(q => q !== jetzt && sichtbar(q)), x, z); if (e) { zeige(e); sfx.touch(); } else if (z) (s.id === 'umk' ? $('#uf') : s).scrollBy({ top: z * 160, behavior: 'smooth' }); }
@@ -617,30 +617,34 @@ function start() {
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
-  // ---------- Liga auf mehreren Geräten und neueste Fassung, nur auf der eigenen Seite
-  const LS = { liga: 'kk-ligastand', team: 'kk-ligateam', spiel: 'kk-liga' } as const, eigen = self === top, offen = () => !$('#card').hidden;
-  const hier = (): Daten => ({ liga: speicher(LS.liga), team: speicher(LS.team), spiel: speicher(LS.spiel) });
-  /** Stand vom anderen Gerät übernehmen: nie mitten im Spiel oder beim Umziehen; ein pausiertes Ligaspiel wird dabei verlassen, dort geht es ja schon weiter */
-  function uebernehmen(d: Daten) {
-    const pausiert = paused && auf === 'pau' && offen(); if (ed !== -2 || !offen() || auf === 'kader' || paused && liga.on && !pausiert) return false;
-    if (paused && liga.on) { menu = true; home(); } const inLiga = imLiga; if (inLiga) nimm(false); try { for (const k of ['liga', 'team', 'spiel'] as const) { const v = d[k]; v === null ? localStorage.removeItem(LS[k]) : localStorage.setItem(LS[k], v); } } catch { return false; }
-    liga.laden(); ligaTeam = d.team ? lesen(d.team, VEREIN) : null; if (inLiga) nimm(true); if (auf === 'main') startseite(); else if (auf === 'liga' || auf === 'verein') ligaIntro(); toast('Neuester Stand geladen'); return true;
+  // ---------- Liga und Turnier auf mehreren Geräten und neueste Fassung, nur auf der eigenen Seite
+  const LS: Record<Fach, Record<keyof Daten, string>> = { liga: { liga: 'kk-ligastand', team: 'kk-ligateam', spiel: 'kk-liga' }, cup: { liga: 'kk-cup', team: 'kk-team', spiel: 'kk-lauf' } }, eigen = self === top, offen = () => !$('#card').hidden;
+  const hier = (F: Fach): Daten => ({ liga: speicher(LS[F].liga), team: speicher(LS[F].team), spiel: speicher(LS[F].spiel) });
+  /** Stand vom anderen Gerät übernehmen: nie mitten im Spiel oder beim Umziehen; ein pausiertes Spiel derselben Art wird dabei verlassen, dort geht es ja schon weiter */
+  function uebernehmen(F: Fach, d: Daten) {
+    const dran = paused && (F === 'liga' ? liga.on : cup.on); if (ed !== -2 || !offen() || auf === 'kader' || document.body.classList.contains('sieg') || dran && auf !== 'pau') return false;
+    if (dran) { menu = true; home(); } const inLiga = imLiga; ablegen(); try { for (const k of ['liga', 'team', 'spiel'] as const) { const v = d[k]; v === null ? localStorage.removeItem(LS[F][k]) : localStorage.setItem(LS[F][k], v); } } catch { return false; }
+    if (F === 'liga') { liga.laden(); if (inLiga) nimm(false); ligaTeam = d.team ? lesen(d.team, VEREIN) : null; if (inLiga) nimm(true); } else { cup.laden(); frei = lesen(d.team); if (!imLiga) { mein = frei; setFoe(foe); } }
+    if (auf === 'main') startseite(); else if (F === 'liga' && (auf === 'liga' || auf === 'verein')) ligaIntro(); else if (F === 'cup' && auf === 'cupc') cupIntro(); toast('Neuester Stand geladen'); return true;
   }
-  const kurz = (d: Daten) => { let s: any = null, p: any = null; try { s = JSON.parse(d.liga ?? 'null'); p = JSON.parse(d.spiel ?? 'null'); } catch {} const n = Array.isArray(s?.erg) ? s.erg.length : 0; return `Saison ${+s?.saison || 1}, ${n >= TAGE ? 'fertig' : `${n + 1}. Spieltag`}${Array.isArray(p?.score) && p.r === n ? `, angefangen ${p.score.map(Number).join(' : ')}` : ''}`; };
-  const leer = (d: Daten) => { if (d.team || d.spiel) return false; try { const s = JSON.parse(d.liga ?? 'null'); return !s || !(s.erg?.length || s.saison > 1 || s.titel?.some((n: number) => n)); } catch { return true; } };
-  const abgl = new Abgleich(hier, uebernehmen, leer, () => abglUi()), scanner = new Scanner($('#av') as HTMLVideoElement); let aus2 = false, zeigQr = false, scannt = false, warnA = '';
+  const js = (t: string | null) => { try { return JSON.parse(t ?? 'null'); } catch { return null; } };
+  const kurz = (F: Fach, d: Daten) => { const s = js(d.liga), p = js(d.spiel), n = F === 'liga' ? Array.isArray(s?.erg) ? s.erg.length : 0 : clamp(+s?.r || 0, 0, CUP.length - 1), P = F === 'cup' && Array.isArray(s?.won) ? s.won.reduce((a: number, b: number) => a + (+b || 0), 0) : 0; return (F === 'liga' ? `Saison ${+s?.saison || 1}, ${n >= TAGE ? 'fertig' : `${n + 1}. Spieltag`}` : `${CUP[n].runde}${+s?.lost ? `, ${+s.lost}× verloren` : ''}${P ? `, ${P} ${P > 1 ? 'Pokale' : 'Pokal'}` : ''}`) + (Array.isArray(p?.score) && p.r === n ? `, angefangen ${p.score.map(Number).join(' : ')}` : '') + (d.team ? `, Team ${lesen(d.team, F === 'liga' ? VEREIN : undefined).name}` : ''); };
+  const leer = (F: Fach, d: Daten) => { if (d.team || d.spiel) return false; const s = js(d.liga); return !s || !(F === 'liga' ? s.erg?.length || s.saison > 1 || s.titel?.some((n: number) => n) : s.r || s.lost || s.won?.some((n: number) => n)); };
+  /** gewonnene Pokale gehen bei der Wahl nicht verloren: je Farbe zählt die höhere Zahl */
+  const misch = (F: Fach, d: Daten, o: Daten): Daten => { const a = js(d.liga), b = js(o.liga), k = F === 'liga' ? 'titel' : 'won'; if (!Array.isArray(b?.[k]) || !b[k].some((n: number, i: number) => n > (+a?.[k]?.[i] || 0))) return d; const m = [0, 1, 2].map(i => Math.max(+a?.[k]?.[i] || 0, +b[k][i] || 0)); return { ...d, liga: JSON.stringify(a ? { ...a, [k]: m } : F === 'liga' ? { v: 1, saison: 1, erg: [], titel: m } : { v: 2, r: 0, lost: 0, res: [], won: m }) }; };
+  const abgl = new Abgleich(hier, uebernehmen, leer, misch, () => abglUi()), scanner = new Scanner($('#av') as HTMLVideoElement); let aus2 = false, zeigQr = false, scannt = false, warnA = '';
   const wann = (t: number) => { const s = (Date.now() - t) / 1000; return s < 90 ? 'gerade eben' : s < 5400 ? `vor ${Math.round(s / 60)} Minuten` : new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
   function abglUi() {
-    const z = abgl.zustand, an = abgl.an; text('#abs', warnA || (!an ? z === 'schluessel' ? 'Dieser Schlüssel stimmt nicht. Kopiere ihn bei GitHub noch einmal ganz.' : z === 'rechte' ? 'Der Schlüssel darf keine Notizen schreiben. Lege über den Knopf einen neuen an.' : z === 'offline' ? 'Keine Verbindung zu GitHub. Bist du online?' : z === 'fehler' ? 'GitHub antwortet gerade nicht richtig. Versuche es gleich noch einmal.' : 'Spiele die Liga auf Handy und Tablet weiter. Der Stand liegt dafür als geheime Notiz in deinem GitHub-Konto.'
+    const z = abgl.zustand, an = abgl.an; text('#abs', warnA || (!an ? z === 'schluessel' ? 'Dieser Schlüssel stimmt nicht. Kopiere ihn bei GitHub noch einmal ganz.' : z === 'rechte' ? 'Der Schlüssel darf keine Notizen schreiben. Lege über den Knopf einen neuen an.' : z === 'offline' ? 'Keine Verbindung zu GitHub. Bist du online?' : z === 'fehler' ? 'GitHub antwortet gerade nicht richtig. Versuche es gleich noch einmal.' : 'Spiele Liga und Turnier auf Handy und Tablet weiter. Der Stand liegt dafür als geheime Notiz in deinem GitHub-Konto.'
       : z === 'laeuft' ? 'Gleicht ab …' : z === 'offline' ? 'Kein Internet. Der Stand wird später abgeglichen.' : z === 'schluessel' ? 'Der Schlüssel gilt nicht mehr. Schalte aus und richte neu ein.' : z === 'rechte' ? 'GitHub erlaubt das Speichern nicht. Schalte aus und richte neu ein.' : z === 'fehler' ? 'GitHub antwortet gerade nicht. Es wird gleich noch einmal versucht.' : z === 'streit' ? 'Auf beiden Geräten wurde weitergespielt.' : z === 'wartet' ? 'Ein neuer Stand wartet, bis du im Menü bist.' : `Eingeschaltet. Zuletzt abgeglichen: ${wann(abgl.zeit)}`));
     $('#aaus').hidden = an || scannt; $('#aan').hidden = !an || scannt; $('#ascan').hidden = !scannt; $('#aqr').hidden = !zeigQr || !an; if (zeigQr && an && !$('#aq').firstChild) $('#aq').innerHTML = qr(abgl.code, ''); if (!zeigQr) $('#aq').replaceChildren(); text('#ageraet', zeigQr ? 'Code ausblenden' : 'Anderes Gerät verbinden'); text('#aweg', aus2 ? 'Wirklich ausschalten?' : 'Hier ausschalten'); ($('#ajetzt') as HTMLButtonElement).disabled = z === 'laeuft'; $('#acode').hidden = !Scanner.geht();
   }
   /** Vor dem Weiterspielen kurz nachsehen, ob es anderswo schon weiterging; ohne Netz geht es nach spätestens 2,5 s los */
   function frisch(q: string, f: () => void) {
     if (abgl.dort) return streit(); if (!abgl.an || abgl.alter < 15000 || !navigator.onLine) return f(); if (wartend) return; wartend = true; const da = auf; text(q, 'Gleicht ab …'); abgl.wach();
-    void Promise.race([abgl.los(), new Promise(r => setTimeout(r, 2500))]).then(() => { wartend = false; if (auf !== da || !offen()) return; if (abgl.dort) return streit(); da === 'main' ? startseite() : ligaIntro(); f(); });
+    void Promise.race([abgl.los(), new Promise(r => setTimeout(r, 2500))]).then(() => { wartend = false; if (auf !== da || !offen()) return; if (abgl.dort) return streit(); da === 'main' ? startseite() : da === 'cupc' ? cupIntro() : ligaIntro(); f(); });
   } let wartend = false;
-  const streit = () => { const d = abgl.dort; if (!d) return; text('#shier small', kurz(hier())); text('#sdort small', `${kurz(d.daten)} · ${wann(d.zeit)}`); geh('streit'); };
+  const streit = () => { const d = abgl.dort; if (!d) return; const F = d.fach; text('#streit h1', F === 'liga' ? 'Welche Liga?' : 'Welches Turnier?'); text('#streit p', F === 'liga' ? 'Die Liga ist auf beiden Geräten verschieden. Einer der beiden Stände wird überschrieben, Titel bleiben.' : 'Turnier und Team sind auf beiden Geräten verschieden. Einer der beiden Stände wird überschrieben, Pokale bleiben.'); text('#shier small', kurz(F, hier(F))); text('#sdort small', `${kurz(F, d.daten)} · ${wann(d.zeit)}`); geh('streit'); };
   if (eigen) {
     $('#abgb').hidden = false; ($('#ahol') as HTMLAnchorElement).href = HOLEN; const ak = $('#ak') as HTMLInputElement, zu = () => { scanner.stopp(); scannt = zeigQr = aus2 = false; warnA = ''; ak.value = ''; };
     $('#abgb').onclick = () => { unlock(); sfx.click(); zu(); abglUi(); geh('abgl'); }; $('#abz').onclick = () => { sfx.click(); if (scannt) { zu(); return abglUi(); } zu(); geh('ein'); };
@@ -648,9 +652,9 @@ function start() {
     $('#aein').onclick = () => { sfx.click(); ak.blur(); void ein(ak.value); }; ak.onkeydown = e => { if (e.key === 'Enter') $('#aein').click(); };
     $('#acode').onclick = async () => { sfx.click(); scannt = true; warnA = 'Zeige auf dem anderen Gerät unter „Anderes Gerät verbinden“ den Code und halte ihn vor die Kamera.'; abglUi(); try { const t = await scanner.los(); if (!t) return; sfx.trick(); scannt = false; await ein(t); } catch { scannt = false; warnA = 'Die Kamera ist nicht erlaubt. Du kannst den Schlüssel auch einfügen.'; abglUi(); } };
     $('#adreh').onclick = () => { sfx.click(); void scanner.drehen(); }; $('#ajetzt').onclick = () => { sfx.click(); abgl.wach(); void abgl.los().then(() => { if (abgl.dort && auf === 'abgl') streit(); }); }; $('#ageraet').onclick = () => { sfx.click(); zeigQr = !zeigQr; aus2 = false; abglUi(); };
-    $('#aweg').onclick = () => { sfx.click(); if (!aus2) { aus2 = true; return abglUi(); } zu(); abgl.aus(); }; for (const [q, h] of [['#shier', true], ['#sdort', false]] as const) $(q).onclick = () => { sfx.click(); void abgl.waehle(h).then(() => { if (abgl.dort) streit(); }); startseite(); };
+    $('#aweg').onclick = () => { sfx.click(); if (!aus2) { aus2 = true; return abglUi(); } zu(); abgl.aus(); }; for (const [q, h] of [['#shier', true], ['#sdort', false]] as const) $(q).onclick = () => { sfx.click(); void abgl.waehle(h).then(() => { if (abgl.dort) streit(); else if (auf === 'streit') startseite(); }); };
     // solange nach dem Abpfiff das Ergebnis noch nicht eingetragen ist, bleibt der Stand hier
-    const darf = () => !(liga.on && m.mode === 'end' && !offen()); setInterval(() => { if (document.hidden) return; abgl.tick(darf() && (offen() || liga.on), offen() && ed === -2 && auf !== 'kader'); if (abgl.dort && offen() && ed === -2 && (auf === 'main' || auf === 'liga')) streit(); }, 1000);
+    const darf = () => !((liga.on || cup.on) && m.mode === 'end' && !offen()); setInterval(() => { if (document.hidden) return; abgl.tick(darf() && (offen() || liga.on || cup.on), offen() && ed === -2 && auf !== 'kader'); if (abgl.dort && offen() && ed === -2 && ['main', 'liga', 'cupc'].includes(auf)) streit(); }, 1000);
     document.addEventListener('visibilitychange', () => { if (!darf()) return; abgl.wach(); void abgl.los(); }); addEventListener('online', () => { abgl.wach(); void abgl.los(); });
     // Neueste Fassung: beim Zurückkommen und ab und zu nachsehen; geladen wird nur auf der Startseite, nie im Spiel und nicht, solange ein Handy verbunden ist
     const stand = document.querySelector<HTMLMetaElement>('meta[name=stand]')?.content; let getippt = 0, gesucht = -1e9, laedt = false; for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { getippt = performance.now(); }, true);

@@ -13,7 +13,9 @@ export const CUP: Team[] = [
 export const MEDAL = [{ name: 'Gold', c: '#ffc52e', d: '#c98912', text: 'Ohne eine einzige Niederlage!' }, { name: 'Silber', c: '#d7e0e8', d: '#8b9aa8', text: 'Mit einer Revanche zum Titel!' }, { name: 'Bronze', c: '#e39a5c', d: '#9c5a2b', text: 'Nie aufgegeben!' }];
 export class Cup {
   on = false; r = 0; lost = 0; res: string[] = []; won = [0, 0, 0];
-  constructor() { try { const s = JSON.parse(localStorage.getItem('kk-cup') ?? '{}'), n = (v: any, max: number) => Number.isInteger(v) && v >= 0 ? Math.min(v, max) : 0; this.r = s.v === 2 ? n(s.r, CUP.length - 1) : n(s.r, 1); /* v 2: sechs Runden; ältere Stände (drei Runden) zählen nur das erste Spiel, die Pokale bleiben */ this.lost = n(s.lost, 99); this.res = Array.isArray(s.res) ? s.res.slice(0, this.r).map(String) : []; if (Array.isArray(s.won)) this.won = [0, 1, 2].map(i => n(s.won[i], 999)); if (this.res.length < this.r) { this.r = 0; this.lost = 0; this.res = []; } } catch {} }
+  constructor() { this.laden(); }
+  /** Stand aus dem Speicher holen, auch nach dem Abgleich mit einem anderen Gerät */
+  laden() { this.r = this.lost = 0; this.res = []; this.won = [0, 0, 0]; try { const s = JSON.parse(localStorage.getItem('kk-cup') ?? '{}'), n = (v: any, max: number) => Number.isInteger(v) && v >= 0 ? Math.min(v, max) : 0; this.r = s.v === 2 ? n(s.r, CUP.length - 1) : n(s.r, 1); /* v 2: sechs Runden; ältere Stände (drei Runden) zählen nur das erste Spiel, die Pokale bleiben */ this.lost = n(s.lost, 99); this.res = Array.isArray(s.res) ? s.res.slice(0, this.r).map(String) : []; if (Array.isArray(s.won)) this.won = [0, 1, 2].map(i => n(s.won[i], 999)); if (this.res.length < this.r) { this.r = 0; this.lost = 0; this.res = []; } } catch {} }
   save() { try { localStorage.setItem('kk-cup', JSON.stringify({ v: 2, r: this.r, lost: this.lost, res: this.res, won: this.won })); } catch {} }
   get team() { return CUP[this.r]; }
   get running() { return this.r > 0 || this.lost > 0; }
