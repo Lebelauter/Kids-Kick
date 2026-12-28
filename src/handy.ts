@@ -25,6 +25,12 @@ export class Handy {
   private weg() { if (!this.connected) return; this.connected = false; this.maske = 0; this.weit = false; this.axes.fill(0); this.offen.fill(0); for (const b of this.buttons) { b.pressed = b.touched = false; b.value = 0; } this.melde(this, false); }
   schluss() { this.weg(); this.l.pc.close(); }
 }
+/** Liest QR-Codes aus einem laufenden Kamerabild: je Aufruf ein Versuch, '' = nichts Passendes */
+export function leser(F: HTMLVideoElement, passt: (t: string) => boolean) {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; let det: any = null, i = -1; const da = (async () => { try { const D = (window as any).BarcodeDetector; if (D && (await D.getSupportedFormats()).includes('qr_code')) det = new D({ formats: ['qr_code'] }); } catch {} })();
+  return async () => { await da; i++; if (F.readyState < 2 || !F.videoWidth) return ''; let t = ''; try { if (det) t = (await det.detect(F)).map((q: any) => q.rawValue).find(passt) ?? ''; } catch { det = null; }
+    if (!t && (!det || i % 3 === 0)) { const f = Math.min(1, (i % 2 ? 900 : 640) / Math.max(F.videoWidth, F.videoHeight)); c.width = F.videoWidth * f; c.height = F.videoHeight * f; g.drawImage(F, 0, 0, c.width, c.height); const b = g.getImageData(0, 0, c.width, c.height); t = jsQR(b.data, c.width, c.height, { inversionAttempts: 'dontInvert' })?.data ?? ''; } return passt(t) ? t : ''; };
+}
 export type Stufe = 'kamera' | 'erlaube' | 'warte' | 'verbinde' | 'geduld' | 'tippen' | 'da' | 'keine-kamera' | 'fehler' | 'alt';
 export class Funk {
   handys: Handy[] = []; private strom: MediaStream | null = null; private l: Leitung | null = null; private lauf = 0; private vorn = true; private letzte: RTCPeerConnection | null = null;
@@ -49,12 +55,8 @@ export class Funk {
   }
   /** Kamerabild absuchen, bis der Code vom Handy darin steht */
   private async suchen(n: number, zu: number) {
-    const F = this.film, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; let det: any = null, warn = ''; try { const D = (window as any).BarcodeDetector; if (D && (await D.getSupportedFormats()).includes('qr_code')) det = new D({ formats: ['qr_code'] }); } catch {}
-    for (let i = 0; n === this.lauf; i++) {
-      await new Promise(r => setTimeout(r, 90)); if (F.readyState < 2 || !F.videoWidth) continue; let t = ''; try { if (det) t = (await det.detect(F)).map((q: any) => q.rawValue).find((q: string) => /^\d{120,}$/.test(q)) ?? ''; } catch { det = null; }
-      if (!t && (!det || i % 3 === 0)) { const f = Math.min(1, (i % 2 ? 900 : 640) / Math.max(F.videoWidth, F.videoHeight)); c.width = F.videoWidth * f; c.height = F.videoHeight * f; g.drawImage(F, 0, 0, c.width, c.height); const b = g.getImageData(0, 0, c.width, c.height); t = jsQR(b.data, c.width, c.height, { inversionAttempts: 'dontInvert' })?.data ?? ''; }
-      const a = t && n === this.lauf ? auspacken(t, 'answer') : null; if (a && a.zu === zu) return a; if (a && warn !== t) { warn = t; this.sag('alt'); }
-    } return null;
+    const lies = leser(this.film, q => /^\d{120,}$/.test(q)); let warn = '';
+    while (n === this.lauf) { await new Promise(r => setTimeout(r, 90)); const t = await lies(), a = t && n === this.lauf ? auspacken(t, 'answer') : null; if (a && a.zu === zu) return a; if (a && warn !== t) { warn = t; this.sag('alt'); } } return null;
   }
   private aus() { this.strom?.getTracks().forEach(t => t.stop()); this.strom = null; this.film.srcObject = null; }
   /** Kopplung abbrechen; verbundene Handys bleiben */

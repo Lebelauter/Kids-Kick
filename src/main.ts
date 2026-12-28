@@ -6,9 +6,9 @@ import { Rain, umbrella } from './rain';
 import { einkleiden, lesen, sauber, standard, wuerfelKind, wuerfelTrikot, wechseln, kleid, tragen, holen, ligaName, KADER, VEREIN, KANN, type Kind, type Mein, KINDER, EXTRA, FARBEN, FRISUR, HAAR, HAUT, MUSTER, SCHUHE } from './team';
 import { Kid, Look } from './kid'; import { Publikum } from './fans'; import { Jubel, haltung, reihum } from './jubel';
 const BILD = Object.entries(import.meta.glob('../kinder/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>).sort().map(e => e[1]);
-import { gemerkt, merke, type Spielstand } from './merken';
+import { gemerkt, merke, type Spielstand } from './merken'; import { Abgleich, HOLEN, Scanner, type Daten } from './abgleich'; import { qr } from './funk';
 import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, RUHE, TOR, marke, naechster, istHandy, padName, reihe, wort, type Taste } from './pad';
-import { Funk, type Handy, type Stufe } from './handy';
+import { leser, Funk, type Handy, type Stufe } from './handy';
 import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF, TORWART_ZEIT } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Replay } from './replay'; import { zeigt } from './tormann';
@@ -123,7 +123,7 @@ function start() {
   const goalText = (g: Match['log'][number]) => (g.who ? NAMES[g.who.id] : g.own ? 'Eigentor' : 'Abgestaubt') + (g.kind ? ' · ' + KIND[g.kind] : '');
   const goalList = () => { const u = $('#tore'); u.replaceChildren(...m.log.map(g => { const l = document.createElement('li'), t = Math.floor(g.t); l.className = g.team ? 'o' : ''; l.textContent = `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}  ${goalText(g)}`; return l; })); u.hidden = !m.log.length; };
   // ---------- Karten: Startseite, Neues Spiel, Einstellungen, Hilfe, Pause und Endstand, Turnier, zu zweit
-  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader', 'handy', 'ende'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
+  const SEITEN = ['main', 'neu', 'ein', 'hil', 'pau', 'cupc', 'duo', 'ort', 'liga', 'verein', 'kader', 'handy', 'abgl', 'streit', 'ende'] as const; type Seite = typeof SEITEN[number]; let auf: Seite = 'main', davor: Seite = 'main';
   function geh(s: Seite) { auf = s; for (const q of SEITEN) $('#' + q).hidden = q !== s; $('#card').hidden = false; $('#card').scrollTop = 0; document.body.classList.add('menu'); }
   document.querySelectorAll<HTMLElement>('[data-geh]').forEach(e => e.onclick = () => { unlock(); sfx.click(); const z = e.dataset.geh as Seite | ''; if (z) { davor = auf; $('#vh').hidden = true; geh(z); } else davor === 'main' ? startseite() : geh(davor); });
   const uhr = (t: number) => { const q = Math.ceil(t); return `${q / 60 | 0}:${String(q % 60).padStart(2, '0')}`; };
@@ -234,9 +234,9 @@ function start() {
     if (liga.fertig && p < 4) { siegArt = 'liga'; return ceremony(MEDAL[p - 1], ['Meister!', 'Vizemeister!', 'Dritter Platz!'][p - 1], `Saison ${liga.saison}: ${liga.tabelle()[p - 1].p} Punkte. ${['Der Bolzplatz steht kopf!', 'Ganz knapp dran!', 'Das gibt einen Pokal!'][p - 1]}`, 'Zur Tabelle'); }
     ligaCard(a > b ? 'Gewonnen!' : a === b ? 'Unentschieden' : 'Verloren', `${a} : ${b} gegen ${t.name}. ${liga.fertig ? `Die Saison ist vorbei, ihr seid Platz ${p}.` : alt && p < alt ? `Ihr klettert auf Platz ${p}!` : `Ihr seid auf Platz ${p}.`}`, true);
   }
-  $('#ligab').onclick = () => { unlock(); sfx.click(); zurueck = 'neu'; ligaIntro(); }; $('#ligaf').onclick = () => { unlock(); sfx.click(); if (ligaStand()) return fortsetzen('liga'); zurueck = 'main'; ligaIntro(); }; $('#ligag').onclick = () => { sfx.click(); verein(liga.spiel.gegner); }; $('#vz').onclick = () => { sfx.click(); geh('liga'); };
+  $('#ligab').onclick = () => { unlock(); sfx.click(); zurueck = 'neu'; ligaIntro(); }; $('#ligaf').onclick = () => { unlock(); sfx.click(); frisch('#ligaf small', () => { if (ligaStand()) return fortsetzen('liga'); zurueck = 'main'; ligaIntro(); }); }; $('#ligag').onclick = () => { sfx.click(); verein(liga.spiel.gegner); }; $('#vz').onclick = () => { sfx.click(); geh('liga'); };
   $('#ligaz').onclick = () => { sfx.click(); const z = zurueck; zurueck = 'main'; home(); geh(z); }; $('#liganeu').onclick = () => { sfx.click(); if (!loeschen) { loeschen = true; return text('#liganeu', 'Wirklich alles?'); } liga.neu(); merke('liga', null); ligaIntro(); };
-  $('#ligago').onclick = () => { if (ligaStand()) return fortsetzen('liga'); if (liga.fertig) { sfx.click(); liga.neu(); return ligaIntro(); } nimm(true); liga.on = true; cup.on = false; zwei = 0; const t = liga.team(); kickoff(t.lv, t); };
+  $('#ligago').onclick = () => { unlock(); frisch('#ligago', () => { if (ligaStand()) return fortsetzen('liga'); if (liga.fertig) { sfx.click(); liga.neu(); return ligaIntro(); } nimm(true); liga.on = true; cup.on = false; zwei = 0; const t = liga.team(); kickoff(t.lv, t); }); };
   // Platz aussuchen: kleine Bilder aller Plätze
   $('#orte').append(...PLACES.map((q, i) => { const b = document.createElement('button'), e = document.createElement('i'); e.className = 'pb'; pb(e, i); b.dataset.p = String(i); b.append(e, q.name); b.onclick = () => { sfx.click(); OPT.platz[2](i); optUi(); geh('neu'); }; return b; }));
   $('#ortb').onclick = () => { unlock(); sfx.click(); document.querySelectorAll<HTMLElement>('#orte button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === ort))); geh('ort'); }; $('#ortz').onclick = () => { sfx.click(); geh('neu'); };
@@ -617,8 +617,54 @@ function start() {
     draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
-  setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite();
-  (window as any).__g = { funk, volk, jubel, ceremony, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  // ---------- Liga auf mehreren Geräten und neueste Fassung, nur auf der eigenen Seite
+  const LS = { liga: 'kk-ligastand', team: 'kk-ligateam', spiel: 'kk-liga' } as const, eigen = self === top, offen = () => !$('#card').hidden;
+  const hier = (): Daten => ({ liga: speicher(LS.liga), team: speicher(LS.team), spiel: speicher(LS.spiel) });
+  /** Stand vom anderen Gerät übernehmen: nie mitten im Spiel oder beim Umziehen; ein pausiertes Ligaspiel wird dabei verlassen, dort geht es ja schon weiter */
+  function uebernehmen(d: Daten) {
+    const pausiert = paused && auf === 'pau' && offen(); if (ed !== -2 || !offen() || auf === 'kader' || paused && liga.on && !pausiert) return false;
+    if (paused && liga.on) { menu = true; home(); } const inLiga = imLiga; if (inLiga) nimm(false); try { for (const k of ['liga', 'team', 'spiel'] as const) { const v = d[k]; v === null ? localStorage.removeItem(LS[k]) : localStorage.setItem(LS[k], v); } } catch { return false; }
+    liga.laden(); ligaTeam = d.team ? lesen(d.team, VEREIN) : null; if (inLiga) nimm(true); if (auf === 'main') startseite(); else if (auf === 'liga' || auf === 'verein') ligaIntro(); toast('Neuester Stand geladen'); return true;
+  }
+  const kurz = (d: Daten) => { let s: any = null, p: any = null; try { s = JSON.parse(d.liga ?? 'null'); p = JSON.parse(d.spiel ?? 'null'); } catch {} const n = Array.isArray(s?.erg) ? s.erg.length : 0; return `Saison ${+s?.saison || 1}, ${n >= TAGE ? 'fertig' : `${n + 1}. Spieltag`}${Array.isArray(p?.score) && p.r === n ? `, angefangen ${p.score.map(Number).join(' : ')}` : ''}`; };
+  const leer = (d: Daten) => { if (d.team || d.spiel) return false; try { const s = JSON.parse(d.liga ?? 'null'); return !s || !(s.erg?.length || s.saison > 1 || s.titel?.some((n: number) => n)); } catch { return true; } };
+  const abgl = new Abgleich(hier, uebernehmen, leer, () => abglUi()), scanner = new Scanner($('#av') as HTMLVideoElement); let aus2 = false, zeigQr = false, scannt = false, warnA = '';
+  const wann = (t: number) => { const s = (Date.now() - t) / 1000; return s < 90 ? 'gerade eben' : s < 5400 ? `vor ${Math.round(s / 60)} Minuten` : new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
+  function abglUi() {
+    const z = abgl.zustand, an = abgl.an; text('#abs', warnA || (!an ? z === 'schluessel' ? 'Dieser Schlüssel stimmt nicht. Kopiere ihn bei GitHub noch einmal ganz.' : z === 'rechte' ? 'Der Schlüssel darf keine Notizen schreiben. Lege über den Knopf einen neuen an.' : z === 'offline' ? 'Keine Verbindung zu GitHub. Bist du online?' : z === 'fehler' ? 'GitHub antwortet gerade nicht richtig. Versuche es gleich noch einmal.' : 'Spiele die Liga auf Handy und Tablet weiter. Der Stand liegt dafür als geheime Notiz in deinem GitHub-Konto.'
+      : z === 'laeuft' ? 'Gleicht ab …' : z === 'offline' ? 'Kein Internet. Der Stand wird später abgeglichen.' : z === 'schluessel' ? 'Der Schlüssel gilt nicht mehr. Schalte aus und richte neu ein.' : z === 'rechte' ? 'GitHub erlaubt das Speichern nicht. Schalte aus und richte neu ein.' : z === 'fehler' ? 'GitHub antwortet gerade nicht. Es wird gleich noch einmal versucht.' : z === 'streit' ? 'Auf beiden Geräten wurde weitergespielt.' : z === 'wartet' ? 'Ein neuer Stand wartet, bis du im Menü bist.' : `Eingeschaltet. Zuletzt abgeglichen: ${wann(abgl.zeit)}`));
+    $('#aaus').hidden = an || scannt; $('#aan').hidden = !an || scannt; $('#ascan').hidden = !scannt; $('#aqr').hidden = !zeigQr || !an; if (zeigQr && an && !$('#aq').firstChild) $('#aq').innerHTML = qr(abgl.code, ''); if (!zeigQr) $('#aq').replaceChildren(); text('#ageraet', zeigQr ? 'Code ausblenden' : 'Anderes Gerät verbinden'); text('#aweg', aus2 ? 'Wirklich ausschalten?' : 'Hier ausschalten'); ($('#ajetzt') as HTMLButtonElement).disabled = z === 'laeuft'; $('#acode').hidden = !Scanner.geht();
+  }
+  /** Vor dem Weiterspielen kurz nachsehen, ob es anderswo schon weiterging; ohne Netz geht es nach spätestens 2,5 s los */
+  function frisch(q: string, f: () => void) {
+    if (abgl.dort) return streit(); if (!abgl.an || abgl.alter < 15000 || !navigator.onLine) return f(); if (wartend) return; wartend = true; const da = auf; text(q, 'Gleicht ab …'); abgl.wach();
+    void Promise.race([abgl.los(), new Promise(r => setTimeout(r, 2500))]).then(() => { wartend = false; if (auf !== da || !offen()) return; if (abgl.dort) return streit(); da === 'main' ? startseite() : ligaIntro(); f(); });
+  } let wartend = false;
+  const streit = () => { const d = abgl.dort; if (!d) return; text('#shier small', kurz(hier())); text('#sdort small', `${kurz(d.daten)} · ${wann(d.zeit)}`); geh('streit'); };
+  if (eigen) {
+    $('#abgb').hidden = false; ($('#ahol') as HTMLAnchorElement).href = HOLEN; const ak = $('#ak') as HTMLInputElement, zu = () => { scanner.stopp(); scannt = zeigQr = aus2 = false; warnA = ''; ak.value = ''; };
+    $('#abgb').onclick = () => { unlock(); sfx.click(); zu(); abglUi(); geh('abgl'); }; $('#abz').onclick = () => { sfx.click(); if (scannt) { zu(); return abglUi(); } zu(); geh('ein'); };
+    const ein = async (t: string) => { warnA = 'Verbinde mit GitHub …'; abglUi(); const ok = await abgl.ein(t); warnA = ''; if (ok) { ak.value = ''; sfx.klatschen(3, 1.2); } abglUi(); if (abgl.dort && auf === 'abgl') streit(); };
+    $('#aein').onclick = () => { sfx.click(); ak.blur(); void ein(ak.value); }; ak.onkeydown = e => { if (e.key === 'Enter') $('#aein').click(); };
+    $('#acode').onclick = async () => { sfx.click(); scannt = true; warnA = 'Zeige auf dem anderen Gerät unter „Anderes Gerät verbinden“ den Code und halte ihn vor die Kamera.'; abglUi(); try { const t = await scanner.los(); if (!t) return; sfx.trick(); scannt = false; await ein(t); } catch { scannt = false; warnA = 'Die Kamera ist nicht erlaubt. Du kannst den Schlüssel auch einfügen.'; abglUi(); } };
+    $('#adreh').onclick = () => { sfx.click(); void scanner.drehen(); }; $('#ajetzt').onclick = () => { sfx.click(); abgl.wach(); void abgl.los().then(() => { if (abgl.dort && auf === 'abgl') streit(); }); }; $('#ageraet').onclick = () => { sfx.click(); zeigQr = !zeigQr; aus2 = false; abglUi(); };
+    $('#aweg').onclick = () => { sfx.click(); if (!aus2) { aus2 = true; return abglUi(); } zu(); abgl.aus(); }; for (const [q, h] of [['#shier', true], ['#sdort', false]] as const) $(q).onclick = () => { sfx.click(); void abgl.waehle(h).then(() => { if (abgl.dort) streit(); }); startseite(); };
+    // solange nach dem Abpfiff das Ergebnis noch nicht eingetragen ist, bleibt der Stand hier
+    const darf = () => !(liga.on && m.mode === 'end' && !offen()); setInterval(() => { if (document.hidden) return; abgl.tick(darf() && (offen() || liga.on), offen() && ed === -2 && auf !== 'kader'); if (abgl.dort && offen() && ed === -2 && (auf === 'main' || auf === 'liga')) streit(); }, 1000);
+    document.addEventListener('visibilitychange', () => { if (!darf()) return; abgl.wach(); void abgl.los(); }); addEventListener('online', () => { abgl.wach(); void abgl.los(); });
+    // Neueste Fassung: beim Zurückkommen und ab und zu nachsehen; geladen wird nur auf der Startseite, nie im Spiel und nicht, solange ein Handy verbunden ist
+    const stand = document.querySelector<HTMLMetaElement>('meta[name=stand]')?.content; let getippt = 0, gesucht = -1e9, laedt = false; for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { getippt = performance.now(); }, true);
+    const frei = () => auf === 'main' && offen() && menu && ed === -2 && !wartend && !funk.da.length && !document.hidden && performance.now() - getippt > 1500;
+    const neueste = async () => {
+      if (!stand || laedt || !frei() || performance.now() - gesucht < 60000) return; gesucht = performance.now(); laedt = true; try {
+        const n = (await (await fetch('stand.txt?' + Date.now(), { cache: 'no-store' })).text()).trim(); if (!/^[0-9a-f]{12}$/.test(n) || n === stand) return;
+        const t = await (await fetch(location.pathname, { cache: 'reload' })).text(); if (!t.includes(`name="stand" content="${n}"`)) return; // die neue Seite ist noch nicht überall angekommen
+        await abgl.los(); for (let i = 0; i < 40 && !frei(); i++) await new Promise(r => setTimeout(r, 500)); if (frei()) { toast('Neue Version wird geladen'); setTimeout(() => location.reload(), 500); }
+      } catch { /* ohne Netz bleibt es bei dieser Fassung */ } finally { laedt = false; } };
+    setInterval(() => void neueste(), 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) gesucht = -1e9; });
+  }
+  setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite(); if (eigen) { abglUi(); void abgl.los(); }
+  (window as any).__g = { funk, abgl, uebernehmen, leser, volk, jubel, ceremony, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

@@ -44,7 +44,9 @@ export function paarungen(tag: number, saison = 1): [number, number][] {
 const poisson = (l: number) => { let k = 0, p = Math.random(); const e = Math.exp(-l); while (p > e && k < 9) { k++; p *= Math.random(); } return k; };
 export class Liga {
   on = false; saison = 1; tag = 0; erg: Erg[][] = []; /** Meister, Zweiter, Dritter */ titel = [0, 0, 0]; letzte: number | null = null;
-  constructor() { try { const s = JSON.parse(localStorage.getItem('kk-ligastand') ?? 'null'), n = (v: any, m: number) => Number.isInteger(v) && v >= 0 && v <= m; if (!s || s.v !== 1) return; if (Array.isArray(s.titel)) this.titel = [0, 1, 2].map(i => n(s.titel[i], 999) ? s.titel[i] : 0); if (n(s.saison, 999) && s.saison) this.saison = s.saison;
+  constructor() { this.laden(); }
+  /** Stand aus dem Speicher holen, auch nach dem Abgleich mit einem anderen Gerät */
+  laden() { this.saison = 1; this.tag = 0; this.erg = []; this.titel = [0, 0, 0]; this.letzte = null; try { const s = JSON.parse(localStorage.getItem('kk-ligastand') ?? 'null'), n = (v: any, m: number) => Number.isInteger(v) && v >= 0 && v <= m; if (!s || s.v !== 1) return; if (Array.isArray(s.titel)) this.titel = [0, 1, 2].map(i => n(s.titel[i], 999) ? s.titel[i] : 0); if (n(s.saison, 999) && s.saison) this.saison = s.saison;
     if (Array.isArray(s.erg) && s.erg.length <= TAGE && s.erg.every((t: any) => Array.isArray(t) && t.length === 5 && t.every((e: any) => Array.isArray(e) && e.length === 2 && e.every(v => n(v, 99))))) { this.erg = s.erg; this.tag = s.erg.length; } } catch {} }
   save() { try { localStorage.setItem('kk-ligastand', JSON.stringify({ v: 1, saison: this.saison, erg: this.erg, titel: this.titel })); } catch {} }
   get running() { return this.tag > 0; } get fertig() { return this.tag >= TAGE; }
