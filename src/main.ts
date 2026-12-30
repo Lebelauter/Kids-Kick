@@ -11,7 +11,7 @@ import { Input, type Dev, type Nav } from './input'; import { ABWEHR, ANGRIFF, R
 import { leser, Funk, type Handy, type Stufe } from './handy';
 import { Match, Player, Btn, Ev, type Seat, LEVELS, DURATION, BALL_R, TREFF, TORWART_ZEIT } from './match';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Replay } from './replay'; import { zeigt } from './tormann';
+import { Spuren } from './spur'; import { Replay } from './replay'; import { zeigt } from './tormann';
 import { WERTE, STARK, SUMME, summe, punkt as geben, groesse } from './koennen';
 import { Cup, CUP, FREUNDE, MEDAL, Team } from './cup';
 import { Liga, VEREINE, TAGE, paarungen, schnitt } from './liga';
@@ -47,7 +47,8 @@ function start() {
         else if(brush>.5){ vec4 q[4]; q[0]=sec(vec2(1,0),vec2(0,1)); q[1]=sec(vec2(-1,0),vec2(0,1)); q[2]=sec(vec2(1,0),vec2(0,-1)); q[3]=sec(vec2(-1,0),vec2(0,-1));
           vec3 a=vec3(0.); float w=0.; for(int i=0;i<4;i++){ float k=1./(1e-4+pow(q[i].w*60.,3.)); k=min(k,1e4); a+=q[i].rgb*k; w+=k; } c=mix(a/w,texture2D(t,u).rgb,.18); }
         else c=texture2D(t,u).rgb;
-        float g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,1.09); c=mix(c,c*c*(3.-2.*c),.28);
+        float g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,1.09); c=mix(c,c*c*(3.-2.*c),.28); c=mix(c,.86+.14*(1.-exp(-(c-.86)/.14)),step(.86,c)); // Lichter laufen weich aus, statt abzuschneiden
+        
         vec2 d=u-vec2(.02,1.02); c+=glow*exp(-dot(d,d)*2.2);
         vec2 v=u-.5; c*=1.-dot(v,v)*.42; c=mix(c,c*vec3(1.02,1.,.95),.8);
         if(rush>.01){ vec2 r=v*vec2(asp,1.); float a=atan(r.y,r.x)*26., id=floor(a), f=fract(a); float l=step(.8,h(id+floor(time*14.)))*smoothstep(.5,.1,abs(f-.5))*smoothstep(.36,.75,length(v)*1.35+h(id)*.12); c=mix(c,vec3(1.,.98,.88),l*rush*.5); }
@@ -89,7 +90,8 @@ function start() {
   const applyMood = () => { const q = setMood(mood); post.uniforms.glow.value.set(...q.glow); $('#sky').dataset.m = '' + mood; }; applyMood();
   $('#sky').onclick = () => { mood = (mood + 1) % 4; store('mood', mood); applyMood(); optUi(); toast(MOODS[mood].name); };
   const STAUB = { wiese: cols.grass, pflaster: ['#d9c7a6', '#b8a68c', '#efe0c0'], sand: ['#f0d6a4', '#d9b27c', '#fbe9c4'], schnee: ['#ffffff', '#cfe0f2', '#eef5fc'] }, WETTER = ['Trocken', 'Regen']; let nass = 0;
-  function setOrt(i: number) { if (i === ort) return; ort = i; setKulisse(PLACES[i].klang ?? i); setPitch(i); world.place(i); for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = STAUB[PITCH.boden]; WETTER[1] = PITCH.schnee ? 'Schneefall' : 'Regen'; focus.set(0, 0, 0); }
+  const spuren = new Spuren(scene, kids.length);
+  function setOrt(i: number) { if (i === ort) return; spuren.leeren(); ort = i; setKulisse(PLACES[i].klang ?? i); setPitch(i); world.place(i); R.compile(scene, cam); /* alle Farben jetzt übersetzen, nicht erst beim ersten Tor */ for (const g of goals) g.move(); m.layout(); rep.clear(); cols.grass = STAUB[PITCH.boden]; WETTER[1] = PITCH.schnee ? 'Schneefall' : 'Regen'; focus.set(0, 0, 0); }
   const OPT: Record<string, [string[], () => number, (v: number) => void]> = {
     platz: [PLACES.map(q => q.name), () => ort, v => { store('platz', v); setOrt(v); setRegen(nass); menu = true; m.replays = false; m.demo(); }], zeit: [MOODS.map(q => q.name), () => mood, v => { mood = v; store('mood', v); applyMood(); }], replay: [['Alle Tore', 'Meine Tore', 'Aus'], () => repMode, v => { repMode = v; store('replay', v); }],
     wetter: [WETTER, () => nass, v => { store('regen', v); setRegen(v); }],
@@ -428,7 +430,7 @@ function start() {
   const rumms = (stark: number, fein: number, ms: number, wer?: number) => { if (!vibAn || menu) return; m.seats.forEach((_, k) => { if (wer === undefined || k === wer) input.rumpeln(k, stark, fein, ms); }); };
 
   // ---------- Kamera
-  let weite = 1, camMode = 0, netX = 18; const names = ['Side', 'Close', 'Wide'], focus = new V3(), look = new V3();
+  let weite = 1, camMode = 0, netX = 18; const names = ['Seite', 'Nah', 'Weit'], focus = new V3(), look = new V3();
   $('#cam').onclick = () => { camMode = (camMode + 1) % 3; $('#cam').textContent = names[camMode]; };
   for (const [q, o] of [['#snd', 'ton'], ['#mus', 'musik']]) $(q).onclick = () => { unlock(); const [n, get, set] = OPT[o]; set(1 - get()); optUi(); tonUi(); sfx.click(); toast((o === 'ton' ? 'Geräusche ' : 'Musik ') + n[get()].toLowerCase()); };
   /** Bei ruhendem Ball rückt der Strafraum bzw. das Spielfeld mit ins Bild */
@@ -595,6 +597,7 @@ function start() {
         k.nick = own && !p.gk ? .12 + .22 * (Math.sin(clock * .0021 + i * 2) > -.2 ? 1 : 0) * (p.speed > 6.5 ? .6 : 1) : d < 3 ? clamp(.35 - ib.y * .3, -.3, .3) : -.02;
         if (ecke && S!.act >= .24 - Kid.trefft(S!.b === 'pass' ? 'pass' : 'chip') && k.kickT < 0) k.kick(0, .5, S!.b === 'pass' ? 'pass' : 'chip'); lxx = lx; }
       k.root.position.copy(ip); k.root.rotation.y = p.head; if (k.footDown && p.speed > 2.5 && !menu && (own || m.human(p)) && !p.air) { von((ip.x - focus.x) / 12); sfx.schritt(clamp((p.speed - 2.5) / 6, 0, 1), PITCH.boden); von(0); } k.update(gdt, p.slide >= 0 || p.diveT >= 0 || (jubel.haltung(i)?.knie ?? 0) > .2 ? 0 : p.speed / k.mass, p.accX * fz - p.accZ * fx, p.accX * fx + p.accZ * fz, clamp(la, -.9, .9) * (own && !p.gk ? .3 : 1), lxx, fwd);
+      if (!paused && !menu) { if (k.footDown && p.speed > 1.5 && !p.air && p.slide < 0) spuren.schritt(ip.x, ip.z, p.head, k.phase < .5 ? -1 : 1, p.speed); if (p.slide > 0 && p.slide < .7) spuren.rutscht(i, ip.x, ip.z, p.v.x, p.v.z, gdt); }
       if (WET.on && (k.footDown && p.speed > 2 || p.slide > 0 && p.slide < .4 && frame % 4 === 0) && puddle(ip.x, ip.z) > 0) { rain.ripple(ip.x, ip.z); puff(n0.set(ip.x, .05, ip.z), 3 + p.speed * .6, 1.2 + p.speed * .22, 'water'); if (Math.abs(ip.x - focus.x) < 12) sfx.splash(p.speed * .5); } else if (k.footDown && p.speed > 6.5) puff(n0.set(ip.x, .04, ip.z), 2, 1.5, 'grass'); if (p.slide > 0 && p.slide < .4 && frame % 2) puff(n0.set(ip.x, .05, ip.z), 2, 2, 'grass');
     });
     const c = kids[m.ctl.id].root.position; ring.visible = vis; mk.visible = vis && !zwei; ring.position.set(c.x, .045, c.z); mk.position.set(c.x, 1.96 + Math.sin(now * .006) * .04, c.z);
@@ -614,7 +617,7 @@ function start() {
     document.body.classList.toggle('cine', !menu && m.mode !== 'play' && m.mode !== 'aus' && m.mode !== 'pen'); elferUi(); post.uniforms.close.value = net ? 1 : 0;
     for (const k of kids) k.linie!.visible = q > 0; // Tuschelinie nur, solange das Gerät flott genug ist
     post.uniforms.brush.value = brushOn && Q[q].brush ? 1 : 0; post.uniforms.rush.value = lerp(post.uniforms.rush.value, vis && m.ctl.speed > 7.4 ? .4 : net ? .5 * (1 - smoothstep(m.modeT, 0, .5)) : 0, 1 - Math.exp(-dt * 8));
-    draw();
+    spuren.tick(kids, ballMesh.position, cam, paused || inReplay && rep.paused ? 0 : inReplay ? dt * rep.speed : gdt, !menu && !inReplay && ed === -2 && ballMesh.visible); draw();
     if (!forced) { fpsA += raw; fpsN++; if (fpsA > 1.5) { const f = fpsN / fpsA; fps = Math.round(f); text('#fps', fps + ' fps'); fpsA = fpsN = 0; if (f < 48 && now > 3000) { if (++slow >= 2 && q > 0) { q--; slow = 0; resize(); } } else slow = 0; } }
   }
   // ---------- Liga und Turnier auf mehreren Geräten und neueste Fassung, nur auf der eigenen Seite
@@ -665,10 +668,13 @@ function start() {
         const t = await (await fetch(location.pathname, { cache: 'reload' })).text(); if (!t.includes(`name="stand" content="${n}"`)) return; // die neue Seite ist noch nicht überall angekommen
         await abgl.los(); for (let i = 0; i < 40 && !frei(); i++) await new Promise(r => setTimeout(r, 500)); if (frei()) { toast('Neue Version wird geladen'); setTimeout(() => location.reload(), 500); }
       } catch { /* ohne Netz bleibt es bei dieser Fassung */ } finally { laedt = false; } };
+    if (stand && isSecureContext) { void navigator.serviceWorker?.register('sw.js').catch(() => {}); void navigator.storage?.persist?.().catch(() => {}); } // startet auch ohne Internet; Spielstände nicht wegräumen, wenn der Speicher knapp wird
     setInterval(() => void neueste(), 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) gesucht = -1e9; });
   }
-  setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); startseite(); if (eigen) { abglUi(); void abgl.los(); }
+  setOrt(load('platz', 0, PLACES.length - 1)); setRegen(load('regen', 0, 1)); optUi(); setFoe(FREUNDE); m.demo(); R.compile(scene, cam); startseite(); if (eigen) { abglUi(); void abgl.los(); }
   (window as any).__g = { funk, abgl, uebernehmen, leser, volk, jubel, ceremony, get ligaTeam() { return ligaTeam; }, kaderLooks: () => KADER.map((_, i) => tragen(standard(), holen(i), 1)), V3, PITCH, scene, m, kids, rep, cup, cups: CUP, liga, vereine: VEREINE, verein, ligaEnd, fig: (l: Look) => new Kid(l, true), kleid, freunde: FREUNDE, zeichne: draw, foe: () => foe.name, einkleiden, wechseln, lesen, get mein() { return mein; }, set mein(v) { mein = v; ablegen(); setFoe(foe); }, measure, get life() { return world.life; }, setOrt(i: number) { setOrt(i); setRegen(nass); m.demo(); }, setRegen, rain, setMood(i: number) { mood = i; applyMood(); }, input, cam, tick, R, post, setQ(n: number) { q = n; resize(); }, get draw() { return { tris: R.info.render.triangles, calls: R.info.render.calls }; } };
+  // Android nimmt Spielen im Hintergrund manchmal die Grafik weg: Stand sichern, anhalten, und wenn sie nicht zurückkommt, neu laden – die Partie steht dann unter „Weiterspielen“
+  canvas.addEventListener('webglcontextlost', () => { sichern(); pause(); const seh = () => { if (!R.getContext().isContextLost()) return; if (document.hidden) document.addEventListener('visibilitychange', () => setTimeout(seh, 3000), { once: true }); else location.reload(); }; setTimeout(seh, 5000); }); canvas.addEventListener('webglcontextrestored', () => { last = performance.now(); resize(); });
   R.setAnimationLoop(t => { if (!(window as any).__pause) tick(t); });
   $('#load').remove();
 }

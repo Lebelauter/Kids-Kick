@@ -28,7 +28,10 @@ export const PLACES: Place[] = [
 /** Ab hier beginnen die zehn Plätze der Liga */
 export const LIGA = 5;
 export const PITCH = { ...PLACES[0], goalW: 2.1, goalH: 2.05, goalD: 1.6 };
-export function setPitch(i: number) { Object.assign(PITCH, PLACES[i]); U.ort.value = i; U.leu.value.forEach((v, k) => { const l = PLACES[i].licht?.[k]; v.set(l?.[0] ?? 0, l?.[1] ?? -999); }); PUDDLES[i].forEach((q, k) => U.pud.value[k].set(...q)); }
+/** Schatten nehmen die Farbe des Bodens an: grün auf Rasen, blau auf Schnee, violettbraun auf Sand und Asche */
+const ASCHE = [10, 12], TON: Record<Boden | 'asche', { sch: string; spur: string; abend: [number, number, number] }> = { wiese: { sch: '#17362e', spur: '#5b4a2c', abend: [1.08, .87, .70] }, pflaster: { sch: '#2a2a44', spur: '#6d6254', abend: [1.05, .87, .78] }, sand: { sch: '#4d2f3d', spur: '#9a6238', abend: [1, .87, .78] }, schnee: { sch: '#365287', spur: '#7d9ccb', abend: [1.0, .87, .92] }, asche: { sch: '#3a1f2a', spur: '#7c2f23', abend: [.88, .87, .82] } };
+const ton = () => TON[ASCHE.includes(U.ort.value) ? 'asche' : PITCH.boden];
+export function setPitch(i: number) { Object.assign(PITCH, PLACES[i]); U.ort.value = i; U.schF.value.set(ton().sch); U.spurF.value.set(ton().spur); U.leu.value.forEach((v, k) => { const l = PLACES[i].licht?.[k]; v.set(l?.[0] ?? 0, l?.[1] ?? -999); }); PUDDLES[i].forEach((q, k) => U.pud.value[k].set(...q)); }
 /** Rollt der Ball weiter als sonst? */
 export const rutscht = () => WET.on || PITCH.glatt;
 // Regen: Pfützen als Ellipsen (x, z, rx, rz). Dieselben Zahlen bremsen den Ball und spiegeln im Shader.
@@ -51,6 +54,7 @@ export const U = {
   time: { value: 0 }, tile: { value: null as any }, mask: { value: null as any }, leaf: { value: null as any },
   sun: { value: new THREE.Vector3(-.62, .62, .48).normalize() }, sh: { value: SHADOW }, focus: { value: new THREE.Vector2() },
   tl: { value: new THREE.Vector3(1, 1, 1) }, ts: { value: new THREE.Vector3(1, 1, 1) }, lamp: { value: 0 }, skyA: { value: new THREE.Color() }, skyB: { value: new THREE.Color() }, cloud: { value: new THREE.Color() }, night: { value: 0 }, vh: { value: 800 }, ort: { value: 0 }, leu: { value: Array.from({ length: 5 }, () => new THREE.Vector2(0, -999)) },
+  /** Farbe von Schlagschatten und Spuren, je nach Boden */ schF: { value: new THREE.Color() }, spurF: { value: new THREE.Color() },
   wet: { value: 0 }, pud: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 1, 1)) }, rt: { value: 0 }, refl: { value: null as any }, reflM: { value: new THREE.Matrix4() }, reflOn: { value: 0 }, rip: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, -99)) },
 };
 // Tageszeiten: Lichtfarbe, Schattenfarbe, Himmel, Schattenlänge, Lampen
@@ -64,7 +68,7 @@ export const MOODS: Mood[] = [
 const GREY = ['#c3ced2', '#7890a0', '#e4e8e6'], WL = [.8, .88, .98], WS = [1.12, 1.16, 1.22];
 /** Tageszeit setzen; bei Regen grauer Himmel, weiches Licht, Lampen schon am Tag */
 export function setMood(i: number) {
-  const m = { ...MOODS[i] }; if (WET.on) { const k = [.92, .9, .45, .2][i]; m.tl = m.tl.map((v, j) => v * WL[j]) as Mood['tl']; m.ts = m.ts.map((v, j) => v * WS[j]) as Mood['ts']; m.sky = m.sky.map((c, j) => '#' + new THREE.Color(c).lerp(new THREE.Color(GREY[j]), k).getHexString()) as Mood['sky']; if (i === 3) { m.tl = [.52, .7, 1.05]; m.ts = [.78, .9, 1.4]; } m.len = .22; m.lamp = Math.max(.42, m.lamp); m.glow = m.glow.map(v => v * .35) as Mood['glow']; } U.wet.value = +WET.on;
+  const m = { ...MOODS[i] }; if (i === 2) m.tl = ton().abend; /* sonst läuft heller oder roter Boden am Abend in reines Orange über */ if (WET.on) { const k = [.92, .9, .45, .2][i]; m.tl = m.tl.map((v, j) => v * WL[j]) as Mood['tl']; m.ts = m.ts.map((v, j) => v * WS[j]) as Mood['ts']; m.sky = m.sky.map((c, j) => '#' + new THREE.Color(c).lerp(new THREE.Color(GREY[j]), k).getHexString()) as Mood['sky']; if (i === 3) { m.tl = [.52, .7, 1.05]; m.ts = [.78, .9, 1.4]; } m.len = .22; m.lamp = Math.max(.42, m.lamp); m.glow = m.glow.map(v => v * .35) as Mood['glow']; } U.wet.value = +WET.on;
   const base = -SUN.x / SUN.y; U.tl.value.set(...m.tl); U.ts.value.set(...m.ts); U.skyA.value.set(m.sky[0]); U.skyB.value.set(m.sky[1]); U.cloud.value.set(m.sky[2]); U.lamp.value = m.lamp; U.night.value = m.night; SHADOW.set(base * m.len, -SUN.z / SUN.y * m.len); return m; }
 export function initPaint() { U.tile.value = strokeTile(); U.mask.value = shadeMask(TREES, SHADOW); U.leaf.value = leafCard(); }
 
@@ -248,8 +252,8 @@ export function flatShadow() {
         w=modelMatrix*w; float h=max(w.y,0.); w.xz+=sh*h; w.y=.04; vP=w.xz;
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
-    fragmentShader: COMMON + `varying vec2 vP; void main(){ gl_FragColor=vec4(.09,.21,.18,mix(.3,.68,litAt(vP))*(1.-wet*.45)); }`,
+    fragmentShader: COMMON + `uniform vec3 schF; varying vec2 vP; void main(){ gl_FragColor=vec4(schF,mix(.3,.68,litAt(vP))*(1.-wet*.45)); }`,
   });
 }
 
-PUDDLES[0].forEach((q, k) => U.pud.value[k].set(...q));
+PUDDLES[0].forEach((q, k) => U.pud.value[k].set(...q)); U.schF.value.set(TON.wiese.sch); U.spurF.value.set(TON.wiese.spur);
