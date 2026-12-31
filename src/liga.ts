@@ -41,7 +41,7 @@ export function paarungen(tag: number, saison = 1): [number, number][] {
   const r = tag % 9, P = Array.from({ length: 9 }, (_, i) => 1 + (i * 4 + saison * 2) % 9), rad = P.map((_, i) => P[(i + r) % 9]), out: [number, number][] = [[0, rad[0]]]; for (let i = 1; i < 5; i++) out.push([rad[i], rad[9 - i]]);
   return out.map(([a, b], i) => (i ? (i + r) % 2 : (r + saison) % 2) !== (tag >= 9 ? 1 : 0) ? [b, a] : [a, b]);
 }
-const poisson = (l: number) => { let k = 0, p = Math.random(); const e = Math.exp(-l); while (p > e && k < 9) { k++; p *= Math.random(); } return k; };
+const poisson = (l: number) => { let k = 0, p = Math.random(); const e = Math.exp(-l); while (p > e && k < 30) { k++; p *= Math.random(); } return k; };
 export class Liga {
   on = false; saison = 1; tag = 0; erg: Erg[][] = []; /** Meister, Zweiter, Dritter */ titel = [0, 0, 0]; letzte: number | null = null;
   constructor() { this.laden(); }
@@ -55,8 +55,8 @@ export class Liga {
   /** Der Gegner, eingestellt auf Platz, Tageszeit und Wetter dieses Spieltags */
   team(): Verein { const { heim, gegner } = this.spiel, v = VEREINE[gegner - 1], w = Math.sin(this.tag * 37.7 + this.saison * 11.3) * 971, z = w - Math.floor(w); return { ...v, ort: heim ? LIGA : v.ort, mood: [0, 1, 1, 2, 1, 3, 2, 1, 0][(this.tag * 2 + this.saison) % 9], regen: +(z < .24), runde: heim ? 'Heimspiel' : 'Auswärtsspiel' }; }
   /** Mein Ergebnis eintragen (ich : Gegner), die anderen vier Spiele werden ausgerechnet */
-  spielen(ich: number, er: number) {
-    this.letzte = this.platz; this.erg.push(paarungen(this.tag, this.saison).map(([a, b]): Erg => { if (!a) return [ich, er]; if (!b) return [er, ich]; const A = VEREINE[a - 1].kraft, B = VEREINE[b - 1].kraft; return [poisson(2 * Math.exp(A[0] - B[1] + .12)), poisson(2 * Math.exp(B[0] - A[1] - .06))]; })); this.tag++;
+  spielen(ich: number, er: number, lang = 1) { // lang: Spieldauer im Verhältnis zu 2 Minuten, bei langen Spielen fallen überall mehr Tore
+    this.letzte = this.platz; this.erg.push(paarungen(this.tag, this.saison).map(([a, b]): Erg => { if (!a) return [ich, er]; if (!b) return [er, ich]; const A = VEREINE[a - 1].kraft, B = VEREINE[b - 1].kraft; return [poisson(2 * lang * Math.exp(A[0] - B[1] + .12)), poisson(2 * lang * Math.exp(B[0] - A[1] - .06))]; })); this.tag++;
     if (this.fertig && this.platz < 4) this.titel[this.platz - 1]++; this.save();
   }
   tabelle(): Zeile[] {
