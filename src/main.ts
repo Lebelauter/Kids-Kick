@@ -397,7 +397,7 @@ function start() {
   /** Jedem Handy sagen, welche Knöpfe es gerade zeigen soll */
   function handysZeigen() {
     for (const h of funk.da) {
-      const k = Math.max(0, input.pulte.findIndex(p => p.dev === 'g' + h.index)), s = seite(), l = inReplay && !paused ? 'rep' : s ? 'menu' : m.mode === 'pen' && !menu ? m.pen && !m.pen.mine ? 'halt' : 'elf' : m.mode === 'end' ? 'halt' : lage(m.seats[k]);
+      const k = Math.max(0, input.pulte.findIndex(p => p.dev === 'g' + h.index)), s = seite(), l = inReplay && !paused || feier() && m.modeT > 1.3 ? 'rep' : s ? 'menu' : m.mode === 'pen' && !menu ? m.pen && !m.pen.mine ? 'halt' : 'elf' : m.mode === 'end' ? 'halt' : lage(m.seats[k]);
       const w: Record<string, [string, string, number]> = {}; if (l === 'menu') { w.shoot = ['OK', '', 0]; w.pass = ['ZURÜCK', '', 1]; if (s?.id === 'umk') w.chip = ['NÄCHSTES', 'Kind', 5]; } else if (l === 'rep') w.shoot = ['WEITER', '', 0]; else if (l !== 'halt') for (const [b, q] of Object.entries(LAB[l]) as [Btn, [string, string?]][]) w[b] = [q[0], q[1] ?? '', TASTE[b]];
       h.zeige({ l, w, n: hName(h), f: zwei ? SITZ[k] : '#ffc931', hot: l === 'ball' && !!chance(m.seats[k]) });
     }
